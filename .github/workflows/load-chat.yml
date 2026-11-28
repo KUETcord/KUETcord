@@ -1,0 +1,161 @@
+name: Chat & Inbox Load Test (k6)
+
+# Member B, Week 5: runs tests/load/k6_chat_pagination.js (50 VUs) against a real backend + PostgreSQL 16.
+# Runs on demand, and on pull requests that change the script or this workflow, so the numbers are
+# reproducible from the Actions tab instead of from one laptop.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'tests/load/k6_chat_pagination.js'
+      - '.github/workflows/load-chat.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  k6-chat:
+    name: k6 chat history + inbox (50 VUs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: kuetcord_db
+          POSTGRES_USER: kuetcord_admin
+          POSTGRES_PASSWORD: kuetcord_secure_pass
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/kuetcord_db
+      SPRING_DATASOURCE_USERNAME: kuetcord_admin
+      SPRING_DATASOURCE_PASSWORD: kuetcord_secure_pass
+      PGPASSWORD: kuetcord_secure_pass
+      # No SMTP server in this job: the mail health indicator would keep /actuator/health at 503.
+      MANAGEMENT_HEALTH_MAIL_ENABLED: 'false'
+      LOAD_PASSWORD: LoadTest-2026!
+      LOAD_EMAIL: k6.chat@stud.kuet.ac.bd
+      HELPER_A: k6.chat.a@stud.kuet.ac.bd
+      HELPER_B: k6.chat.b@stud.kuet.ac.bd
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'maven'
+          cache-dependency-path: backend/pom.xml
+
+      - name: Package backend
+        working-directory: backend
+        run: mvn -B -q -DskipTests package
+
+      - name: Start backend and wait for health
+        working-directory: backend
+        run: |
+          nohup java -Xmx1g -jar target/kuetcord-backend-*.jar > "$RUNNER_TEMP/backend.log" 2>&1 &
+          for i in $(seq 1 90); do
+            if curl -sf http://localhost:8080/actuator/health > /dev/null; then echo "backend up after ${i}s"; exit 0; fi
+            sleep 1
+          done
+          echo "backend did not become healthy"; tail -n 100 "$RUNNER_TEMP/backend.log"; exit 1
+
+      - name: Create three verified accounts and a group DM
+        run: |
+          for email in "$LOAD_EMAIL" "$HELPER_A" "$HELPER_B"; do
+            curl -sf -X POST http://localhost:8080/api/v1/auth/register \
+              -H 'Content-Type: application/json' \
+              -d "{\"email\":\"$email\",\"password\":\"$LOAD_PASSWORD\",\"displayName\":\"k6 ${email%%@*}\",\"department\":\"CSE\",\"batch\":\"2k22\"}" > /dev/null
+          done
+          # No inbox in CI: mark the addresses verified directly, as the verification link would.
+          psql -h localhost -U kuetcord_admin -d kuetcord_db -v ON_ERROR_STOP=1 \
+            -c "UPDATE users SET email_verified_at = NOW() WHERE email IN ('$LOAD_EMAIL', '$HELPER_A', '$HELPER_B')"
+
+          TOKEN=$(curl -sf -X POST http://localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
+            -d "{\"email\":\"$LOAD_EMAIL\",\"password\":\"$LOAD_PASSWORD\"}" | jq -r '.data.accessToken')
+          IDS=$(psql -h localhost -U kuetcord_admin -d kuetcord_db -At \
+            -c "SELECT string_agg(id::text, ',') FROM users WHERE email IN ('$HELPER_A', '$HELPER_B')")
+          CID=$(curl -sf -X POST http://localhost:8080/api/v1/conversations/group \
+            -H 'Content-Type: application/json' -H "Authorization: Bearer $TOKEN" \
+            -d "{\"title\":\"k6 load group\",\"memberIds\":[$IDS]}" | jq -r '.data.id')
+          echo "CONVERSATION_ID=$CID" >> "$GITHUB_ENV"
+          echo "group DM $CID created"
+
+      - name: Seed 5,000 messages and 300 notifications
+        run: |
+          psql -h localhost -U kuetcord_admin -d kuetcord_db -v ON_ERROR_STOP=1 <<SQL
+          INSERT INTO messages (conversation_id, sender_id, content, idempotency_key, created_at)
+          SELECT $CONVERSATION_ID,
+                 (SELECT user_id FROM conversation_members WHERE conversation_id = $CONVERSATION_ID ORDER BY user_id
+                   OFFSET (g % 3) LIMIT 1),
+                 'Load message #' || g || ' - revision notes for CT 2 are in the drive',
+                 md5('k6-' || g),
+                 NOW() - ((5000 - g) * INTERVAL '10 seconds')
+            FROM generate_series(1, 5000) AS g;
+
+          INSERT INTO notifications (recipient_id, type, title, preview, target_type, target_id, source_event_id, read_at)
+          SELECT u.id, 'MESSAGE', 'k6 helper in k6 load group', 'Load notification #' || g,
+                 'CONVERSATION', $CONVERSATION_ID, 'k6:' || g,
+                 CASE WHEN g % 3 = 0 THEN NOW() END
+            FROM generate_series(1, 300) AS g, users u
+           WHERE u.email = '$LOAD_EMAIL';
+          ANALYZE messages;
+          ANALYZE notifications;
+          SQL
+
+      - name: Set up k6
+        uses: grafana/setup-k6-action@v1
+
+      - name: Run k6 chat load test
+        run: |
+          k6 run --summary-export "$RUNNER_TEMP/k6-summary.json" \
+            -e BASE_URL=http://localhost:8080/api/v1 \
+            -e TEST_EMAIL="$LOAD_EMAIL" -e TEST_PASSWORD="$LOAD_PASSWORD" \
+            -e CONVERSATION_ID="$CONVERSATION_ID" \
+            tests/load/k6_chat_pagination.js
+
+      - name: Publish results to the job summary
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/k6-summary.json"
+          [ -f "$f" ] || { echo "No k6 summary was produced." >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          jq -r '
+            def ms: . * 100 | round / 100 | tostring + " ms";
+            "### k6 chat history + inbox load test (50 VUs, 5,000 messages)",
+            "",
+            "| Metric | Value |",
+            "|---|---|",
+            "| History page 1 p95 | \(.metrics["http_req_duration{op:history}"]["p(95)"] | ms) |",
+            "| History older pages (keyset) p95 | \(.metrics["http_req_duration{op:history_deep}"]["p(95)"] | ms) |",
+            "| /sync catch-up p95 | \(.metrics["http_req_duration{op:sync}"]["p(95)"] | ms) |",
+            "| Notification inbox p95 | \(.metrics["http_req_duration{op:inbox}"]["p(95)"] | ms) |",
+            "| Unread count p95 | \(.metrics["http_req_duration{op:unread}"]["p(95)"] | ms) |",
+            "| All requests p95 | \(.metrics.http_req_duration["p(95)"] | ms) |",
+            "| Requests | \(.metrics.http_reqs.count) (\(.metrics.http_reqs.rate * 10 | round / 10)/s) |",
+            "| Failed request rate | \(.metrics.http_req_failed.value * 100 | . * 100 | round / 100)% |",
+            "| 5xx responses | \(.metrics.chat_server_errors.count // 0) |",
+            "| Keyset page gaps | \(.metrics.chat_page_gaps.count // 0) |",
+            "| Checks passed | \(.metrics.checks.value * 100 | . * 100 | round / 100)% |"
+          ' "$f" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload k6 summary and backend log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-chat-results
+          path: |
+            ${{ runner.temp }}/k6-summary.json
+            ${{ runner.temp }}/backend.log
+          if-no-files-found: ignore

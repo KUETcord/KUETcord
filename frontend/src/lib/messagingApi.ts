@@ -7,6 +7,7 @@ import type {
   ReadState,
   SyncResponse,
 } from '../types/messaging';
+import type { UserSearchResult } from '../types/notifications';
 
 /** REST side of Member B's messaging module. Sending itself happens over STOMP. */
 export const messagingApi = {
@@ -33,6 +34,27 @@ export const messagingApi = {
     return request<ReadState>(`/conversations/${id}/read-state`, {
       method: 'POST',
       body: JSON.stringify({ lastReadMessageId }),
+    });
+  },
+
+  /** People picker (min 2 chars). Only active, verified users; never yourself. */
+  searchUsers(q: string, limit = 10): Promise<UserSearchResult[]> {
+    const qs = new URLSearchParams({ q, limit: String(limit) });
+    return request<UserSearchResult[]>(`/users/search?${qs.toString()}`);
+  },
+
+  /** 3-25 participants including the caller, so memberIds needs 2-24 other users. */
+  createGroup(title: string, memberIds: number[]): Promise<ConversationDetail> {
+    return request<ConversationDetail>('/conversations/group', {
+      method: 'POST',
+      body: JSON.stringify({ title, memberIds }),
+    });
+  },
+
+  renameConversation(id: number, title: string): Promise<ConversationDetail> {
+    return request<ConversationDetail>(`/conversations/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title }),
     });
   },
 

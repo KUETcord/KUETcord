@@ -1,4 +1,5 @@
 import type { ChatMessageDto, ConversationMember, ConversationSummary } from '../types/messaging';
+import type { UserSearchResult } from '../types/notifications';
 
 /**
  * Demo / break-ui fixtures for Core Messaging (dev preview only; selected with ?data=).
@@ -129,4 +130,26 @@ export function buildChatFixture(mode: ChatFixtureMode, me: { id: number; displa
 export function parseChatFixtureMode(search: string): ChatFixtureMode {
   const value = new URLSearchParams(search).get('data');
   return value === 'worst' || value === 'empty' || value === 'one' || value === 'huge' ? value : 'demo';
+}
+
+/** Demo people directory for the group picker (no backend). Includes a long Unicode name. */
+export const DEMO_DIRECTORY: UserSearchResult[] = [
+  { id: 102, displayName: 'Sadia Islam', username: 'sadia', department: 'CSE', batch: '2k21', avatarUrl: null },
+  { id: 103, displayName: 'Rahim Ahmed', username: 'rahim_2k21', department: 'CSE', batch: '2k21', avatarUrl: null },
+  { id: 104, displayName: 'Aleksandra Wiśniewska-Kowalczyk', username: 'aleks', department: 'EEE', batch: '2k21', avatarUrl: null },
+  { id: 105, displayName: 'Jo', username: 'jo', department: 'CSE', batch: '2k22', avatarUrl: null },
+  { id: 106, displayName: 'Tanvir Hasan', username: 'tanvir', department: 'CSE', batch: '2k21', avatarUrl: null },
+  { id: 107, displayName: 'Nusrat Jahan', username: 'nusrat', department: 'ME', batch: '2k20', avatarUrl: null },
+];
+
+export function searchDemoDirectory(q: string): Promise<UserSearchResult[]> {
+  const needle = q.trim().toLowerCase();
+  return Promise.resolve(
+    DEMO_DIRECTORY.filter(
+      (u) =>
+        u.displayName.toLowerCase().split(/\s+/).some((word) => word.startsWith(needle)) ||
+        u.displayName.toLowerCase().startsWith(needle) ||
+        (u.username ?? '').startsWith(needle),
+    ),
+  );
 }
