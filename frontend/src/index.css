@@ -61,3 +61,26 @@ button:active:not(:disabled) {
     animation: none;
   }
 }
+
+/* Popovers and dropdowns grow from their trigger (origin-aware), never from the center. */
+@keyframes kuet-popover-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.kuet-popover-content[data-state="open"] {
+  transform-origin: var(--radix-popover-content-transform-origin, var(--radix-dropdown-menu-content-transform-origin));
+  animation: kuet-popover-in 150ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kuet-popover-content[data-state="open"] {
+    animation: none;
+  }
+}

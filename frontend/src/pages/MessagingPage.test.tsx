@@ -97,6 +97,50 @@ describe('Core Messaging page (demo preview, no backend)', () => {
     expect(screen.getByText('0 conversations')).toBeInTheDocument();
   });
 
+  it('Notify/Mute menu: muting for 1 hour updates the header and shows a muted icon in the list', () => {
+    renderAt('/messaging?data=demo');
+
+    const trigger = screen.getByRole('button', { name: 'Notification settings: All messages' });
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    const items = screen.getAllByRole('menuitem').map((item) => item.textContent);
+    expect(items).toEqual([
+      'All messagesCurrent setting',
+      'Mentions only',
+      'Mute for 1 hour',
+      'Mute for 8 hours',
+      'Mute until I turn it back on',
+    ].map((label) => label.replace('Current setting', '')));
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Mute for 1 hour' }));
+
+    expect(screen.getByRole('button', { name: /^Notification settings: Muted until / })).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: /Conversations/i });
+    expect(within(list).getAllByLabelText('Muted')).toHaveLength(1);
+  });
+
+  it('New group: validates, creates the group in demo mode and opens it', async () => {
+    vi.useFakeTimers();
+    renderAt('/messaging?data=demo');
+    fireEvent.click(screen.getByRole('button', { name: 'New group' }));
+
+    fireEvent.change(screen.getByPlaceholderText(/CSE 3220 Lab Team/), { target: { value: 'Viva squad' } });
+    for (const [query, name] of [['sad', /Sadia Islam/], ['tan', /Tanvir/]] as const) {
+      fireEvent.change(screen.getByLabelText('Search people'), { target: { value: query } });
+      await act(async () => {
+        vi.advanceTimersByTime(300);
+      });
+      fireEvent.click(screen.getByRole('checkbox', { name }));
+    }
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Create group' }));
+    });
+
+    expect(screen.getByRole('region', { name: 'Conversation: Viva squad' })).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: /Conversations/i });
+    expect(within(list).getByText('Viva squad')).toBeInTheDocument();
+    expect(within(list).getAllByText('3 members').length).toBeGreaterThan(0);
+  });
+
   it('blocks sends over 2,000 characters and shows a tabular counter', () => {
     renderAt('/messaging?data=demo');
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'x'.repeat(2_001) } });

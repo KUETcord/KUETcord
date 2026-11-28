@@ -1,4 +1,4 @@
-import { Hash, MessageCircle, Users } from 'lucide-react';
+import { BellOff, Hash, MessageCircle, Users } from 'lucide-react';
 import { cn, formatSmartTimestamp, pluralize } from '../../lib/format';
 import type { ConversationSummary, PresenceStatus } from '../../types/messaging';
 import { PresenceDot, UnreadBadge } from './StatusPills';
@@ -8,9 +8,11 @@ interface Props {
   selectedId: number | null;
   presence: Record<number, PresenceStatus>;
   onSelect: (id: number) => void;
+  /** Conversations whose effective notification mode is MUTED (shows a bell-off icon). */
+  mutedIds?: ReadonlySet<number>;
 }
 
-export function ConversationList({ conversations, selectedId, presence, onSelect }: Props) {
+export function ConversationList({ conversations, selectedId, presence, onSelect, mutedIds }: Props) {
   if (conversations.length === 0) {
     return (
       <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
@@ -53,6 +55,9 @@ export function ConversationList({ conversations, selectedId, presence, onSelect
                   >
                     {title}
                   </span>
+                  {mutedIds?.has(conversation.id) && (
+                    <BellOff className="h-3.5 w-3.5 text-slate-500 shrink-0" aria-label="Muted" />
+                  )}
                 </span>
                 <span className="flex items-center gap-1.5 text-[11px] text-slate-500">
                   <span className="truncate">

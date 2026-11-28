@@ -184,6 +184,48 @@ C's emitters ────────┴─> outbox_events (PENDING)
 
 ---
 
+### 2.3 Notification Center UI, Notify/Mute Menu, Group DMs & Load Test (Phase 5 — implemented)
+
+**Notification bell (`components/notifications/NotificationBell.tsx`, in the AppShell header):**
+- Radix Popover. Badge caps at `99+` and uses `tabular-nums`. Each entry shows an icon by type, a 2-line title (`[overflow-wrap:anywhere]`), a one-line preview and a relative time.
+- Clicking an entry marks it read and opens its target: a conversation (`/messaging?c=<id>`), playground, study circle or CT Hub. "Mark all read" sits in the header; older pages load by keyset cursor.
+- `lib/notifications/notificationStore.ts` is a pure reducer. Items are keyed by id, so a page, a live push and a reconnect reload can overlap without duplicates. A stale page never turns a read item back to unread. A push that lands while the first page is loading is kept and counted.
+- `useNotifications`:
+  - Loads the first page, then subscribes to `/user/queue/notifications`.
+  - Shows a Sonner toast for each new push, except when that conversation is already open.
+  - Reloads the first page after every reconnect, so pushes missed while offline still appear.
+  - Read marks are optimistic and roll back with a toast if the server refuses them.
+
+**Notify/Mute menu (`NotificationModeMenu`, chat header):**
+- Options: All messages, Mentions only, Mute 1 h, Mute 8 h, Mute until changed.
+- The trigger shows the live state ("Muted until 3:40 PM", amber bell-off). Muted conversations get a bell-off icon in the list. All saved choices load in one call (`GET /notifications/preferences`), not one per row.
+- Changes are optimistic: the server answer replaces the guess, and a failure rolls back with a toast.
+- `lib/notifications/preferences.ts` mirrors the server's defaults and expiry rule, so the UI never disagrees with what the worker will do.
+
+**Group DMs:**
+- `CreateGroupDialog`:
+  - Name field (1–150 chars, live counter) and a debounced (250 ms) people search, backed by the new `GET /users/search`.
+  - Multi-select with removable chips and a 24-person cap.
+  - The submit button says exactly what is missing ("Pick 1 more person"). Server errors show inline.
+- `GroupInfoDialog`: members sorted owner → admin → member, with role badges; owners and admins can rename. Both work in demo mode.
+
+**Load test (`tests/load/k6_chat_pagination.js` + `.github/workflows/load-chat.yml`):**
+- 50 VUs over 5,000 seeded messages and 300 notifications. The traffic mix:
+  - 55%: three keyset history pages.
+  - 15%: `/sync` from a random point.
+  - 25%: inbox plus unread count.
+  - 5%: the conversation list.
+- Thresholds: p95 < 120 ms per operation (unread count < 60 ms), < 1% failures, 0 server errors, and keyset pages always contiguous.
+- The workflow seeds data with SQL (sending is STOMP-only and rate-limited) and publishes the p95 table to the job summary.
+
+**Network partition (Day 5):**
+- `useConversationMessages.partition.test.ts`:
+  1. Cuts the connection mid-conversation; the message typed offline stays `SENDING`.
+  2. On reconnect, the client pages `/sync` twice to recover 3 missed messages.
+  3. The pending message is resent once with its **original** idempotency key.
+  4. Late duplicate broadcasts are absorbed.
+- Server-side eviction stays covered by `DeadSocketEvictionIntegrationTest` (≤ 30 s).
+
 ## 3. Sprint-by-Sprint Development Log
 
 | Sprint / Week | Dates | Key Completed Tasks | Commits / PRs |
@@ -191,8 +233,8 @@ C's emitters ────────┴─> outbox_events (PENDING)
 | **Week 1** | Nov 10 – Nov 19 | ✅ `V5` schema alignment migration; Community/Conversation/Message JPA models; `ConversationAccessPolicy` (fail-closed, per-type resolvers); Community RBAC (bitmask + hierarchy + Caffeine cache); Community, DM & Group DM REST APIs; 20 new tests | PR #4 (merged) |
 | **Week 2** | Nov 20 – Nov 23 | ✅ STOMP broker + SockJS, 10s/10s heartbeats, bulkhead pools, slow-consumer limits; JWT `CONNECT` interceptor; fail-closed SUBSCRIBE/SEND guard + 5 frames/s rate limit; idempotent send with RECEIPT-after-commit and async fan-out; `/user/queue/errors`; keyset history; monotonic read state + unread counts; `@mention` resolution; 16 new tests | PR #7 (merged) |
 | **Week 3** | Nov 24 – Nov 30 | ✅ `/sync` gap catch-up; multi-tab presence (ONLINE/IDLE/OFFLINE) + snapshot API; throttled ephemeral typing; real-socket dead-socket chaos test; frontend `/messaging`: reconnect state machine + backoff/jitter, durable STOMP subscriptions, optimistic SENDING/SENT/FAILED with same-key retry, `/sync` on reconnect, virtualized feed, typing & presence UI, break-ui fixtures; 9 backend + 27 frontend tests | PR #11 (merged) |
-| **Week 4** | Nov 27 – Dec 07 | ✅ Notification Center backend: `MESSAGE_CREATED` outbox event in the send transaction; lease-based `SKIP LOCKED` outbox worker on a private `outbox-worker-` scheduler with per-event transactions, exponential backoff and dead-lettering; Strategy-pattern Notify/Mute (`ALL_MESSAGES`/`MENTIONS_ONLY`/`MUTED` + `muteUntil`, judged at send time); single-statement `unnest` inbox insert with dedup; live push to `/user/queue/notifications` after commit; inbox + preference REST APIs; consumes Member C's task/milestone/study-session events; 16 new tests | `feature/notification-center-outbox` (PR pending) |
-| **Week 5** | Dec 08 – Dec 14 | Virtualized chat UI (`react-virtuoso`), Notification bell & mute dropdown, k6 load testing | PR #28, PR #32 |
+| **Week 4** | Nov 27 – Dec 07 | ✅ Notification Center backend: `MESSAGE_CREATED` outbox event in the send transaction; lease-based `SKIP LOCKED` outbox worker on a private `outbox-worker-` scheduler with per-event transactions, exponential backoff and dead-lettering; Strategy-pattern Notify/Mute (`ALL_MESSAGES`/`MENTIONS_ONLY`/`MUTED` + `muteUntil`, judged at send time); single-statement `unnest` inbox insert with dedup; live push to `/user/queue/notifications` after commit; inbox + preference REST APIs; consumes Member C's task/milestone/study-session events; 16 new tests | PR #14 (merged) |
+| **Week 5** | Nov 29 – Dec 14 | ✅ Notification bell (popover inbox, 99+ badge, optimistic mark-one/mark-all, live toasts, reconnect reload, deep links); Notify/Mute header menu (1 h / 8 h / until changed) + muted icons via one preferences call; New group dialog (debounced people search, chips, 3–25 rule) and group info (roles, rename); `GET /users/search`, `GET /notifications/preferences`; k6 chat + inbox load test (50 VUs) with a reproducible CI workflow; frontend network-partition test; 3 backend + 20 frontend tests | `feature/notification-ui-group-dm-loadtest` (PR pending) |
 | **Week 6** | Dec 15 – Dec 21 | Cross-module chat wiring (Playground/Study), presentation rehearsal, demo resilience tests | PR #36 |
 
 ---
@@ -213,6 +255,10 @@ In accordance with [DESIGN_GUIDELINES.md](./DESIGN_GUIDELINES.md) and Emil Kowal
 | `alert()` on errors | Sonner toasts (sync failure, rejected send, expired session) | Consistent, non-blocking |
 | Animate channel switching | Switching is instant (no animation); reduced-motion respected | 100+ times/day actions must not animate |
 | Silent 2,001-char send | Composer blocks > 2,000 chars, shows `2,001 / 2,000` in `tabular-nums` | Mirrors backend limit before a round trip |
+| Popover scales from the center | Bell popover and Notify/Mute menu grow from their trigger (`transform-origin: var(--radix-…-transform-origin)`), `scale(0.96)` → 1 in 150 ms ease-out; none under reduced motion | Feels attached to the control that opened it |
+| Badge shows 1284 | Bell badge `99+`, `tabular-nums`, ring so it reads on any background (tested) | Stable width, no jitter |
+| "Create" button that fails | Group dialog's button names what is missing ("Pick 2 more people", "Give the group a name") | No guessing, no wasted round trip |
+| Mute state hidden in a menu | Header shows "Muted until 3:40 PM"; list shows a bell-off icon | Users can see why a chat is quiet |
 
 `?data=worst` covers an 80-char emoji group title, "Aleksandra Wiśniewska-Kowalczyk", "Jo", 1,284 unread, a 2,000-char word and 300 emoji. `?data=huge` loads 5,000 messages.
 
@@ -248,7 +294,11 @@ Only suites that exist and have been run are marked PASS; everything else is `PE
 | **Integration (REST/DB)** | `NotificationIsolationIntegrationTest` (5) | message → outbox → worker → inbox | PASS | Bob muted / Carol not → only Carol notified; unmute replays nothing; backlog after mute expiry stays silent; MENTIONS_ONLY → only `@mention` (type `MENTION`); sender never notified; keyset inbox pages, idempotent mark-read, other user's ID 404, read-all isolation; preference validation 400s, outsider 403 |
 | **Protocol / WebSocket** | `WebSocketStompIntegrationTest` (+1) | `/user/queue/notifications` | PASS | Live push reaches the recipient only (not sender, not outsider); re-draining pushes nothing twice |
 | **Unit Testing** | `MessageServiceTest` (+1) | Outbox payload | PASS | A retry never enqueues a second event; preview collapses whitespace and cuts at 140 chars without splitting an emoji |
-| **Performance & Load** | `k6_chat_pagination.js` | `GET /api/v1/conversations/{id}/messages` | PENDING (Phase 5) | — |
+| **Integration (REST/DB)** | `UserDirectoryIntegrationTest` (3) | `/users/search`, `/notifications/preferences` | PASS | Name / word / username prefix; unverified, suspended and self excluded; no e-mail leaked; `%_` literal; 1-char and 51-char 400; anonymous 401; only the caller's saved preferences, with effective mode |
+| **Frontend Unit** | `notificationStore.test.ts` (6), `preferences.test.ts` (3) | Bell reducer, Notify/Mute helpers | PASS | No duplicates across pages/pushes; in-flight push kept and counted; read never resurrected; rollback; 99+; target links; defaults, expiry, mute durations, status text |
+| **Adversarial UI (`break-ui`)** | `NotificationBell.test.tsx` (4), `CreateGroupDialog.test.tsx` (4), `MessagingPage.test.tsx` (+2) | Bell, group dialog, mute menu | PASS | 1,284 → 99+; emoji title clamps; 300-char preview truncates; mark-all/mark-one; empty state; validation copy; debounced search; chips; inline server error; mute 1 h → header + list icon; demo group created and opened |
+| **Resilience / Partition** | `useConversationMessages.partition.test.ts` (1) | Client reconnect path | PASS | Offline send stays SENDING → paged `/sync` (2 calls) recovers 3 missed → same-key resend once → late duplicates absorbed |
+| **Performance & Load** | `k6_chat_pagination.js` (50 VUs) | history, `/sync`, inbox, unread count | PASS | CI run 46183205358 (GitHub runner, 50 VUs, 5,000 msgs): p95 history 7.80 ms, older keyset pages 6.86 ms, `/sync` 8.83 ms, inbox 4.09 ms, unread count 2.63 ms; 9,611 requests (127/s), 0 failed, 0 5xx, 0 page gaps, 100% checks |
 | **CI/CD Smoke Testing** | `deploy.yml` Actuator Health | `/actuator/health` | PENDING (Phase 6) | — |
 
 **Phase 1 local run (2026-11-19, JDK 21, PostgreSQL 16):** `mvn test` → `Tests run: 51, Failures: 0, Errors: 0` (20 Member B + 31 existing); `mvn verify` → failsafe `AuthFlowIntegrationIT` PASS, `BUILD SUCCESS`.
@@ -258,6 +308,8 @@ Only suites that exist and have been run are marked PASS; everything else is `PE
 **Phase 3 local run (2026-11-24, rebased on develop incl. Playgrounds #8, UI shell #9, Teacher approval #10):** `mvn verify` → surefire `Tests run: 156, Failures: 0, Errors: 0`, failsafe `Tests run: 2, Failures: 0`, `BUILD SUCCESS`. Frontend `npm run typecheck` clean, `npm run test` → `Tests 37 passed (37)`, `npm run build` ✓.
 
 **Phase 4 local run (2026-11-27, rebased on develop incl. Study Circles #12, Docker/k6/CD #13):** `mvn verify` → surefire `Tests run: 208, Failures: 0, Errors: 0` (16 new Member B), failsafe `Tests run: 5, Failures: 0`, `BUILD SUCCESS`. No frontend changes in this phase.
+
+**Phase 5 local run (2026-11-29, rebased on develop incl. #15–#18):** `mvn verify` → surefire `Tests run: 225, Failures: 0, Errors: 0` (3 new Member B), failsafe `Tests run: 13, Failures: 0`, `BUILD SUCCESS`. Frontend `npm run typecheck` clean, `npm run test` → `Tests 116 passed (116)` (20 new Member B), `npm run build` ✓.
 
 ---
 

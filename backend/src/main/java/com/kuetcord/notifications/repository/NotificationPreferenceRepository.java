@@ -15,6 +15,9 @@ public interface NotificationPreferenceRepository extends JpaRepository<Notifica
 
     Optional<NotificationPreference> findByUserIdAndConversationId(Long userId, Long conversationId);
 
+    /** Every explicit choice of one user (one row per customised conversation, so this stays small). */
+    List<NotificationPreference> findByUserId(Long userId);
+
     /** One query for every candidate recipient of a message (no N+1 in the worker). */
     List<NotificationPreference> findByConversationIdAndUserIdIn(Long conversationId, Collection<Long> userIds);
 

@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { NotificationBell } from '../notifications/NotificationBell';
 import { cn, getInitials } from '../../lib/format';
 
 interface NavItem {
@@ -269,6 +270,7 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            {user && <NotificationBell />}
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-400">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
               <span>{isDemoMode ? 'Interactive Preview' : 'API Connected'}</span>

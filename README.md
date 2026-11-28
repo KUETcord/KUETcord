@@ -269,7 +269,8 @@ Server permission bitmask (`community_roles.permissions`): `SEND_MESSAGES=1`, `M
 - `GET /api/v1/conversations` now includes `unreadCount` per conversation ✅
 - `GET /api/v1/conversations/{id}/sync?afterMessageId=&limit=` — Reconnect gap catch-up: messages strictly newer than `afterMessageId`, oldest first (default 50, max 200, `hasMore`) ✅
 - `GET /api/v1/users/presence?ids=1,2,3` — Presence snapshot (`ONLINE`/`IDLE`/`OFFLINE`, max 200 ids, in-memory) ✅
-- Frontend: `/messaging` route — live chat (reconnect backoff + `/sync`, optimistic send, virtualized feed); demo fixtures via `?data=demo|worst|empty|one|huge` ✅
+- `GET /api/v1/users/search?q=&limit=` — People picker for DMs and group DMs: prefix match on display name (any word), username or roll; only active, verified users; never the caller; no e-mails returned. `q` 2–50 chars, `limit` ≤ 20 ✅
+- Frontend: `/messaging` route — live chat (reconnect backoff + `/sync`, optimistic send, virtualized feed), **New group** dialog (debounced people search, 3–25 people), group info (members + roles, rename for owner/admin), Notify/Mute menu in the chat header, muted icon in the list; `?c=<id>` opens a conversation; demo fixtures via `?data=demo|worst|empty|one|huge` ✅
 
 ### Real-Time WebSocket / STOMP Contract (Member B)
 Endpoint: `/ws` (SockJS) or `/ws/websocket` (native WebSocket). Origins follow `ALLOWED_ORIGINS`. Every frame below is authorized server-side; anything not listed is rejected with a STOMP `ERROR`.
@@ -291,6 +292,8 @@ Endpoint: `/ws` (SockJS) or `/ws/websocket` (native WebSocket). Origins follow `
 - `GET /api/v1/notifications/unread-count` — Badge count `{ unreadCount }` ✅
 - `POST /api/v1/notifications/{id}/read` — Mark one read (idempotent). Someone else's ID → `404` ✅
 - `POST /api/v1/notifications/read-all` — Mark all read → `{ updated, unreadCount: 0 }` ✅
+- `GET /api/v1/notifications/preferences` — All of the caller's saved Notify/Mute choices in one call (mute icons in the conversation list) ✅
+- Frontend: notification **bell** in the app header (every page): unread badge (`99+`, `tabular-nums`), popover inbox with mark-one / mark-all read (optimistic with rollback), click opens the target, live pushes as Sonner toasts, inbox reloaded after every reconnect ✅
 - `GET /api/v1/conversations/{id}/notification-preference` — `{ mode, muteUntil, effectiveMode, defaultMode, explicit }`. Participants only ✅
 - `PUT /api/v1/conversations/{id}/notification-preference` — `{ "mode": "ALL_MESSAGES" | "MENTIONS_ONLY" | "MUTED", "muteUntil": "<ISO-8601>"? }`. `muteUntil` only with `MUTED`, in the future, at most 1 year ahead; omit it to mute until changed. Participants only ✅
 - Defaults when no preference is saved: DMs, group DMs and playgrounds → `ALL_MESSAGES`; channels and study circles → `MENTIONS_ONLY`. A mute is judged at the message's send time, so nothing suppressed is replayed after unmuting.
@@ -354,7 +357,7 @@ KUETcord enforces rigorous testing across 11 distinct software testing disciplin
 | **5. Concurrency Testing** | Optimistic locking `@Version` (HTTP 409), Outbox `SKIP LOCKED`, Idempotency | JUnit 5 `CountDownLatch` | `mvn verify -Dtest=*ConcurrencyTest` |
 | **6. Resilience & Chaos** | Dead-socket eviction (25s), Reconnect `/sync` catch-up | DevTools network throttler | `mvn test -Dtest=*ResilienceTest` |
 | **7. Security & Pen-Test** | Domain gate evasion, Google OIDC tampering, IDOR, Burst rate-limit (429) | MockMvc Security, OWASP ZAP | `mvn test -Dtest=*SecurityTest` |
-| **8. Performance & Load** | Cursor chat pagination, CT queries, Kanban task read/writes | k6, `EXPLAIN ANALYZE` | `k6 run tests/load/k6_chat_pagination.js` |
+| **8. Performance & Load** | Cursor chat pagination, `/sync`, notification inbox, CT queries, Kanban task read/writes | k6, `EXPLAIN ANALYZE` | `k6 run -e CONVERSATION_ID=<id> tests/load/k6_chat_pagination.js` (CI: `load-chat.yml`) |
 | **9. Visual & Adversarial** | `break-ui` (2,000-char unbroken strings, empty states), A11y | Axe-core, Storybook, Vitest | `npm run test -- break-ui` |
 | **10. End-to-End (E2E)** | Cross-module user journeys (A $\rightarrow$ B $\rightarrow$ C) | Playwright / Demo Scripts | `npm run test:e2e` |
 | **11. Post-Deploy Smoke** | Actuator health probes on live deployment | cURL, GitHub Actions | `curl -f https://${HOST}/actuator/health` |
