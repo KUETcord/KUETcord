@@ -1,4 +1,5 @@
 import { request } from '../api';
+import type { TeamChat } from '../../types/collab';
 import type {
   Announcement,
   AnnouncementCategory,
@@ -25,6 +26,8 @@ export interface StudySource {
   createCircle(payload: CreateCirclePayload): Promise<StudyCircleDetail>;
   getCircle(id: number): Promise<StudyCircleDetail>;
   joinCircle(id: number): Promise<Membership>;
+  /** Members only; creates the circle's chat in Member B's engine on first use. */
+  openCircleChat(id: number): Promise<TeamChat>;
 
   listSessions(circleId: number): Promise<StudySession[]>;
   scheduleSession(circleId: number, payload: ScheduleSessionPayload): Promise<StudySession>;
@@ -56,6 +59,7 @@ export const liveStudySource: StudySource = {
   createCircle: (payload) => request<StudyCircleDetail>('/study-circles', { method: 'POST', ...json(payload) }),
   getCircle: (id) => request<StudyCircleDetail>(`/study-circles/${id}`),
   joinCircle: (id) => request<Membership>(`/study-circles/${id}/join`, { method: 'POST' }),
+  openCircleChat: (id) => request<TeamChat>(`/study-circles/${id}/chat`, { method: 'POST' }),
 
   listSessions: (circleId) => request<StudySession[]>(`/study-circles/${circleId}/sessions`),
   scheduleSession: (circleId, payload) =>

@@ -1,4 +1,5 @@
 import { ApiError } from '../api';
+import { TEAM_CHAT_PREVIEW_MESSAGE } from '../collab/demoCollabSource';
 import { buildStudySeed, type DemoCircle, type DemoStudySeed } from '../../fixtures/studyFixtures';
 import type { UserRef } from '../../types/collab';
 import type { StudyCircleDetail, StudyCircleSummary, StudySession } from '../../types/study';
@@ -122,6 +123,11 @@ export function createDemoStudySource(viewer: UserRef, roles: string[] = []): St
         circle.members.push({ userId: viewer.id, displayName: viewer.displayName, role: 'ATTENDEE', joinedAt: new Date().toISOString() });
       }
       return { studyCircleId: id, role: roleOf(circle)!, memberCount: circle.members.length, newlyJoined: !existing };
+    },
+
+    async openCircleChat(id) {
+      requireMember(id);
+      throw new ApiError(503, TEAM_CHAT_PREVIEW_MESSAGE);
     },
 
     async listSessions(circleId) {

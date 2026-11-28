@@ -16,6 +16,9 @@ import type { CollabSource } from './collabSource';
 /** Same message the Spring GlobalExceptionHandler sends with a 409. */
 export const CONFLICT_MESSAGE = 'Resource was modified by another concurrent action. Please reload.';
 
+/** Team chat lives in Member B's live message engine (REST + STOMP), so preview mode cannot fake it. */
+export const TEAM_CHAT_PREVIEW_MESSAGE = 'Team chat runs on the live message engine. Sign in to open it.';
+
 export interface DemoCollabSource extends CollabSource {
   /**
    * Preview-only: a teammate (Arif) moves or re-assigns a card behind the viewer's back, bumping its
@@ -368,6 +371,33 @@ export function createDemoCollabSource(viewer: UserRef): DemoCollabSource {
       };
       db.decisions.get(playgroundId)!.push(decision);
       return clone(decision);
+    },
+
+    async inviteMember(playgroundId, userId, role) {
+      const playground = requirePlayground(playgroundId, 'MANAGE');
+      const person = DEMO_PEOPLE[userId];
+      if (!person) throw new ApiError(404, 'User not found');
+      if (playground.members.some((m) => m.userId === userId)) {
+        throw new ApiError(409, 'User is already a member of this playground');
+      }
+      playground.members.push({
+        userId, displayName: person.displayName, username: person.username, role, joinedAt: new Date().toISOString(),
+      });
+      return clone(playground.members);
+    },
+
+    async searchPeople(q) {
+      const needle = q.trim().toLowerCase();
+      if (needle.length < 2) return [];
+      return Object.values(DEMO_PEOPLE)
+        .filter((p) => p.id !== viewer.id)
+        .filter((p) => p.displayName.toLowerCase().includes(needle) || p.username.toLowerCase().includes(needle))
+        .map((p) => ({ id: p.id, displayName: p.displayName, username: p.username, department: 'CSE', batch: '2k22' }));
+    },
+
+    async openTeamChat(playgroundId) {
+      requirePlayground(playgroundId);
+      throw new ApiError(503, TEAM_CHAT_PREVIEW_MESSAGE);
     },
 
     async simulateTeammateEdit(playgroundId) {
