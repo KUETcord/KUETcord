@@ -66,8 +66,11 @@ public class Playground {
     @Column(name = "demo_url", length = 255)
     private String demoUrl;
 
-    /** Shared chat thread owned by the messaging module; linked in a later sprint. */
-    @Column(name = "conversation_id")
+    /**
+     * Team chat in the shared message engine. Written only by {@code TeamChatStore} under a row lock, so
+     * JPA never writes it: a concurrent metadata edit cannot reset a freshly linked chat to null.
+     */
+    @Column(name = "conversation_id", insertable = false, updatable = false)
     private Long conversationId;
 
     @Column(name = "owner_id", nullable = false, updatable = false)

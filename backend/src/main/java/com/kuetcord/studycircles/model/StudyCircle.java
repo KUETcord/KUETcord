@@ -39,8 +39,8 @@ public class StudyCircle {
     @Column(name = "course_offering_id")
     private Long courseOfferingId;
 
-    /** Shared chat thread owned by the messaging module; linked in Week 6. */
-    @Column(name = "conversation_id")
+    /** Team chat in the shared message engine; written only by {@code TeamChatStore} (see Playground). */
+    @Column(name = "conversation_id", insertable = false, updatable = false)
     private Long conversationId;
 
     @Column(name = "creator_id", nullable = false, updatable = false)
