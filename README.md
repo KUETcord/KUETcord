@@ -12,6 +12,7 @@
 > **Observability Stack (Bonus 10m):** Spring Boot Actuator + Prometheus (`:9090`) + Grafana (`:3000`)  
 > **Branch Strategy:** GitFlow: `main` (protected), `develop`, and `feature/*` (No direct push to `main`)  
 > **Design Standards:** [DESIGN_GUIDELINES.md](./DESIGN_GUIDELINES.md) (Derived from Emil Kowalski's `skills-main`)
+> **Design Patterns (Member C):** [DESIGN_PATTERNS_MEMBER_C.md](./DESIGN_PATTERNS_MEMBER_C.md) — Strategy ranking and optimistic Kanban concurrency
 
 ---
 
@@ -315,6 +316,8 @@ Endpoint: `/ws` (SockJS) or `/ws/websocket` (native WebSocket). Origins follow `
 - `GET /api/v1/playgrounds/{id}` — Workspace header: members, per-column task counts, `linkedOpportunities`, `version` (members; anyone for `PUBLIC`; a `PRIVATE` playground is `404` to non-members)
 - `PATCH /api/v1/playgrounds/{id}` — Edit metadata / `status` (`PLANNING`, `IN_PROGRESS`, `COMPLETED`, `ARCHIVED`); `LEAD` only; requires `expectedVersion` (stale: `409`)
 - `POST /api/v1/playgrounds/{id}/members` — Invite a student as `LEAD` / `CONTRIBUTOR` / `VIEWER` (`LEAD` only; already a member: `409`)
+- `POST /api/v1/playgrounds/{id}/chat` — Team chat on the shared conversation engine: creates the `PLAYGROUND` conversation on first use (`201`), returns it afterwards (`200`); open it at `/messaging?c={conversationId}`. Members only; VIEWERs and archived playgrounds are read-only in chat
+- `POST /api/v1/study-circles/{id}/chat` — The same for a circle's `STUDY_CIRCLE` conversation (members read and post)
 - `GET /api/v1/playgrounds/{id}/tasks` — Kanban board: 5 ordered columns (`BACKLOG`, `TODO`, `IN_PROGRESS`, `REVIEW`, `DONE`) with card `position`, `assignee`, `version`
 - `POST /api/v1/playgrounds/{id}/tasks` — Create a task (`LEAD` / `CONTRIBUTOR`; `status` default `BACKLOG`, `priority` `LOW`..`CRITICAL` default `MEDIUM`, `assigneeId`, `dueDate`)
 - `GET /api/v1/playgrounds/{id}/tasks/{taskId}` — Task detail
