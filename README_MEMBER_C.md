@@ -261,6 +261,49 @@ Results from run [46066176451](https://github.com/KUETcord/KUETcord/actions/runs
 - The plan names `idx_opportunities_deadline`; the schema's indexes are `idx_opp_deadline` and `idx_opp_cat_status_deadline`, and both are verified above.
 - **Zero N+1:** Hibernate statistics count JDBC statements for `GET /playgrounds/{id}/tasks`: **3 for a 5-card board and 3 for a 60-card board**. The cost is fixed whatever the board size, because the cards and their assignees come from one projection query.
 
+### 2.4 Week 6: Cross-Module Integration (team chats, notifications, Journey B, smoke test, done)
+
+**Day 1: chats on Member B's engine (`com.kuetcord.teamchat`):**
+
+| Method | Route | Access | Behaviour |
+|---|---|---|---|
+| `POST` | `/api/v1/playgrounds/{id}/chat` | Playground member (any role) | Returns the team's `PLAYGROUND` conversation: `201` when this call created it, `200` afterwards. Outsiders get `403`, even on a PUBLIC playground. |
+| `POST` | `/api/v1/study-circles/{id}/chat` | Circle member | The same for the circle's `STUDY_CIRCLE` conversation. |
+
+- **Using the chat:** the client opens it at `/messaging?c={conversationId}`. History, STOMP sending, typing, read state and notifications are Member B's, unchanged.
+- **Access:** `TeamChatAccessResolver` plugs into Member B's `ConversationAccessPolicy` (one resolver per conversation type) and decides access from **team membership**:
+  - Playground: members read; LEAD and CONTRIBUTOR post; VIEWERs are read-only; an archived playground's chat is read-only.
+  - Study circle: members read and post.
+  - A conversation no team owns is denied.
+- **Exactly one chat per team:** the owner row is locked with `SELECT ... FOR UPDATE` while the conversation is created and linked.
+  - Linking uses plain SQL, so it never bumps `@Version`.
+  - `conversation_id` is `insertable = false, updatable = false` in JPA, so a concurrent playground PATCH, which rewrites every column, cannot unlink the chat.
+- **Membership sync:** `conversation_members` mirrors team membership (new members added, people who left marked `REMOVED`). This runs on open, on `PlaygroundService.addMember` and on `StudyCircleService.join`. Member B's conversation list and message notifications read these rows; authorization does not. A playground rename also renames its chat.
+- **No migration:** both `conversation_id` columns already exist in V3. V18 stays reserved for the Phase 7 Project Hub.
+
+**Day 2: task assignment reaches the assignee.** `JourneyBAcceptanceIT` runs without a test transaction, so every step commits, and drains Member B's SKIP LOCKED outbox with `OutboxProcessor.drainAll()`:
+- Assigning a card over HTTP puts `TASK_ASSIGNED` (`targetType PLAYGROUND`) in the assignee's inbox, and not in the assigner's.
+- A team-chat post puts `MESSAGE` (`targetType CONVERSATION`) in the lead's inbox, because playground chats default to all messages.
+
+**Day 3: Journey B rehearsal.** The same journey is automated twice:
+- Over HTTP in `JourneyBAcceptanceIT`.
+- Through the real routes in preview mode in `JourneyB.e2e.test.tsx`: bookmark the contest, Start Project Playground, **Invite teammate** (Sadia), add "Implement WebSockets" assigned to her, and her avatar appears on the card.
+- The UI gained what the journey needed:
+  - An **Invite teammate** panel for LEADs, backed by Member B's `/users/search` directory, with a Contributor or Viewer role.
+  - A **Team chat** button on playgrounds and circles. In preview mode it explains that chat needs the live engine instead of failing.
+
+**Day 4:** [DESIGN_PATTERNS_MEMBER_C.md](./DESIGN_PATTERNS_MEMBER_C.md) covers Strategy (ranking) and optimistic concurrency control (Kanban): structure, request flow, trade-offs and the tests that prove each, plus the outbox, plug-in resolver, locked get-or-create and data-source patterns.
+
+**Day 5: smoke test.** [`tests/smoke/collab_smoke.sh`](./tests/smoke/collab_smoke.sh) walks the collaboration stack over plain HTTP. `load-kanban.yml` runs it after k6 against the packaged backend and PostgreSQL 16. Run [46186459769](https://github.com/KUETcord/KUETcord/actions/runs/46186459769) passed all 15 checks:
+- actuator health UP, sign in, contest board
+- create playground, create card, stale `expectedVersion` refused with `409`, versioned move, board read
+- team chat created (`201`) then reused (`200`), chat history through Member B's engine
+- study circle and its chat, Campus Pulse feed, notification inbox
+
+The same run re-measured the load test: board p95 5.72 ms, move p95 9 ms, 0 server errors.
+
+**Staging:** the repository has no deploy secrets (`RENDER_DEPLOY_HOOK_URL`, `DEPLOYED_BACKEND_URL`, Vercel). `deploy.yml` therefore skips every step and there is no staging server to smoke-test. Once one exists, run `SMOKE_TOKEN=<jwt> tests/smoke/collab_smoke.sh <url>` against it.
+
 ---
 
 ## 3. Sprint-by-Sprint Development Log
@@ -272,7 +315,7 @@ Results from run [46066176451](https://github.com/KUETcord/KUETcord/actions/runs
 | **Week 3** | Nov 24 – Nov 30 | ✅ `V12` migration; Study Circles (directory with course filter, join, members-only sessions and resources); UTC session scheduler with overlap guard; Campus Pulse feed with staff-only publishing; transactional outbox events `TASK_ASSIGNED`, `MILESTONE_REACHED`, `STUDY_SESSION_SCHEDULED`; milestone completion (exactly-once under races); opportunity -> playground team formation; 32 new tests | [PR #12](https://github.com/KUETcord/KUETcord/pull/12) (`feature/study-circles-pulse-outbox`) |
 | **Week 4** | Dec 01 – Dec 07 | ✅ Contest Board UI (deadline badges, category chips, search, strategy toggle, optimistic bookmarks); opportunity detail with official source and "Start Project Playground"; playground list and workspace; drag-and-drop + dropdown Kanban with optimistic moves, rollback and the 409 "Load Latest Changes" banner; milestone timeline and decision-log accordion; demo data source that enforces the server rules; 32 new frontend tests | [PR #15](https://github.com/KUETcord/KUETcord/pull/15) (`feature/contest-board-kanban-ui`) |
 | **Week 5** | Dec 08 – Dec 14 | ✅ `V15` revision checklist API; Study Circles hub (upcoming-session calendar cards, join, create, CT Hub course deep link); circle page with sessions, optimistic checklist, vetted resources and a drift-free Pomodoro; Campus Pulse feed with category chips and staff composer; 40-VU k6 Kanban load test in CI (board p95 5.83 ms, 0 errors); `EXPLAIN ANALYZE` index verification and N+1 statement count; 9 new backend and 21 new frontend tests | [PR #17](https://github.com/KUETcord/KUETcord/pull/17) (`feature/study-hub-pomodoro-load-test`) |
-| **Week 6** | Dec 15 – Dec 21 | Link Playground/Study chat to Member B's engine, presentation rehearsal, demo polish | PR #37 |
+| **Week 6** | Dec 15 – Dec 21 | ✅ Playground and study-circle chats on Member B's conversation engine (membership-derived access resolver, exactly-once creation under a row lock, member sync); TASK_ASSIGNED and chat MESSAGE notifications proven end to end through the outbox; Journey B automated over HTTP and through the UI; Invite teammate and Team chat UI; design-patterns document; 15-check collaboration smoke test in CI; 7 new backend and 5 new frontend tests | [PR #21](https://github.com/KUETcord/KUETcord/pull/21) (`feature/team-chat-journey-b`) |
 
 ---
 
@@ -343,7 +386,13 @@ In accordance with [DESIGN_GUIDELINES.md](./DESIGN_GUIDELINES.md) and Emil Kowal
 | **Integration UI** | `StudyCircles.test.tsx` (4), `CampusPulsePage.test.tsx` (2) | `/study-circles`, `/study-circles/:id`, `/campus-pulse` | PASS | Upcoming calendar cards; Join adds the circle's session; `?courseId=` deep link and reset; optimistic tick moves progress to 50%; topics append; resource `noopener`; outsider Join reveals content. Category chips filter; students see no composer; a Teacher's post appears first |
 | **Adversarial UI (`break-ui`)** | `Study.break-ui.test.tsx` (3) | Pulse card, `<SessionCard />`, `<RevisionChecklist />` | PASS | 700-char notice clamps with "Read more"; 300-char location truncates; meeting link `noopener`; refused tick rolls back |
 | **Automated CI (Week 5)** | `ci.yml` run [46066176314](https://github.com/KUETcord/KUETcord/actions/runs/46066176314) | Backend, frontend, Docker, PR title | PASS | Backend: `Tests run: 219, Failures: 0, Errors: 0, Skipped: 0` plus 9 failsafe ITs on PostgreSQL 16 + Java 21; frontend `Test Files 23 passed (23)` |
-| **CI/CD Smoke Testing** | `deploy.yml` Actuator Health| `/actuator/health` | Planned (Week 6) | Returns `{"status":"UP"}` with database connected |
+| **Integration / Security** | `TeamChatControllerIntegrationTest` (5) | `/playgrounds/{id}/chat`, `/study-circles/{id}/chat`, Member B's history and send | PASS | 201 then 200 with the same conversation; `@Version` untouched; listed in every member's conversations; LEAD/CONTRIBUTOR post, VIEWER and outsider 403, outsider history 403; invitee joins at once; rename renames the chat; ARCHIVED read-only; circle join adds the member; missing team 404 |
+| **Concurrency / DB** | `TeamChatConcurrencyIT` (1) | `TeamChatService.openPlaygroundChat` | PASS | 6 simultaneous first opens: 1 conversation, 1 creator, all 6 callers get the same id, 6 active members |
+| **Acceptance / E2E (backend)** | `JourneyBAcceptanceIT` (1) | Contest -> bookmark -> playground -> assign -> outbox -> inbox -> team chat | PASS | Assignee gets `TASK_ASSIGNED` (assigner does not); lead gets `MESSAGE` for the team-chat post; board shows the assignee |
+| **Acceptance / E2E (UI)** | `JourneyB.e2e.test.tsx` (2) | `/opportunities` -> `/opportunities/:id` -> `/playgrounds/:id` | PASS | Bookmark, Start Project Playground, Invite Sadia, add an assigned card with her avatar; only the LEAD sees Invite; existing members not offered |
+| **Interaction** | `TeamChatButton.test.tsx` (3) | `<TeamChatButton />` | PASS | Opens `/messaging?c=42`; stays put on 403; preview mode never calls the engine |
+| **CI/CD Smoke Testing** | `collab_smoke.sh` in `load-kanban.yml` run [46186459769](https://github.com/KUETcord/KUETcord/actions/runs/46186459769) | Health + 14 collaboration endpoints | PASS | `Collaboration smoke test passed: 15 checks`. Not run on staging: no deploy secrets are configured, so no staging server exists |
+| **Automated CI (Week 6)** | `ci.yml` run [46186459794](https://github.com/KUETcord/KUETcord/actions/runs/46186459794) | Backend, frontend, Docker | PASS | Backend: `Tests run: 230, Failures: 0, Errors: 0, Skipped: 0` plus 16 failsafe ITs; frontend `Test Files 34 passed (34)` |
 
 ---
 
@@ -363,6 +412,11 @@ In accordance with [DESIGN_GUIDELINES.md](./DESIGN_GUIDELINES.md) and Emil Kowal
   - *Context:* assigning a card, reaching a milestone and scheduling a study session must notify people. Sending from the request thread (or a post-commit listener) can lose the notification if the process dies after commit, or send one for a change that rolled back.
   - *Decision:* write the event to `outbox_events` in the same transaction as the change, through `@Transactional(propagation = MANDATORY)` emitters that cannot run on their own. Events that could be triggered twice by a race (milestone completion) are guarded by a conditional `UPDATE ... WHERE status = 'PENDING'`, and an event is written only when that statement changed a row.
   - *Consequences:* a notification exists if and only if its change committed, and Member B's worker can deliver it later with retries. Payloads include `recipientIds` so the worker does not re-query membership. Rows stay `PENDING` until Member B's notification worker picks them up (the `idx_outbox_poll` index and retry columns from V5 are already in place for it).
+- **ADR-012:** Team Chats on the Shared Conversation Engine, with Access Derived from Team Membership.
+  - *Context:* playgrounds and study circles need chat. A second chat stack would duplicate Member B's history, STOMP, typing and notifications. Copying members into `conversation_members` and using them for access would let chat access drift from the board when people join, leave or change role.
+  - *Decision:* one `PLAYGROUND` / `STUDY_CIRCLE` conversation per team, created on first open under a row lock and linked through the team's `conversation_id`. Access is decided by `TeamChatAccessResolver` from team roles. `conversation_members` is only a projection, synced on open, invite and join, for Member B's list and notifications.
+  - *Consequences:* no messaging code changed, and roles (VIEWER read-only, archived frozen) apply to chat the moment they change on the board. Projection rows are refreshed on the next open or membership change; until then a removed member can still receive a notification preview. That window is acceptable for the demo, and an event-driven sync would close it.
+- **Design patterns:** see [DESIGN_PATTERNS_MEMBER_C.md](./DESIGN_PATTERNS_MEMBER_C.md).
 
 ---
 
@@ -379,4 +433,6 @@ In accordance with [DESIGN_GUIDELINES.md](./DESIGN_GUIDELINES.md) and Emil Kowal
    - In preview mode, open "Design Patterns Case Drill" to show the Join prompt that guards members-only content.
 7. **Step 7:** Open Campus Pulse and filter by Department. Switch the preview role to Teacher to show the staff-only composer.
 8. **Step 8 (Performance):** open the `load-kanban.yml` run summary (board p95 5.83 ms at 40 VUs) and the `[query-plan]` lines in the CI backend log.
+9. **Step 9 (Integration, signed in):** on the playground from Step 3, click **Invite teammate**, invite a classmate, then assign them the card. Their bell shows "You were assigned …". Click **Team chat** to land in Core Messaging on the team's conversation; their reply notifies you.
+10. **Step 10 (Smoke):** show the "Collaboration smoke test" section of the `load-kanban.yml` run summary: 15 checks from health to the inbox.
 

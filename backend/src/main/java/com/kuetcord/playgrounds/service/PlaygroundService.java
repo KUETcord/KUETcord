@@ -19,6 +19,7 @@ import com.kuetcord.playgrounds.repository.OpportunityPlaygroundLinkRepository;
 import com.kuetcord.playgrounds.repository.PlaygroundMemberRepository;
 import com.kuetcord.playgrounds.repository.PlaygroundRepository;
 import com.kuetcord.playgrounds.repository.ProjectTaskRepository;
+import com.kuetcord.teamchat.TeamChatService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,6 +48,7 @@ public class PlaygroundService {
     private final OpportunityPlaygroundLinkRepository linkRepository;
     private final UserRepository userRepository;
     private final PlaygroundAccessPolicy accessPolicy;
+    private final TeamChatService teamChatService;
 
     public PlaygroundDetailDto create(Long creatorId, CreatePlaygroundRequest request) {
         Playground playground = Playground.builder()
@@ -86,6 +88,7 @@ public class PlaygroundService {
 
         if (request.title() != null) {
             playground.setTitle(request.title().strip());
+            teamChatService.renamePlaygroundChat(playgroundId, playground.getTitle());
         }
         if (request.problemStatement() != null) {
             playground.setProblemStatement(blankToNull(request.problemStatement()));
@@ -119,6 +122,8 @@ public class PlaygroundService {
         if (inserted == 0) {
             throw new ConflictException("User is already a member of this playground");
         }
+        // The new teammate sees the team chat in their list and gets its notifications right away.
+        teamChatService.syncPlaygroundMembers(playgroundId);
         return memberRepository.findMemberDtos(playgroundId);
     }
 

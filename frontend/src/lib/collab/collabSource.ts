@@ -12,9 +12,13 @@ import type {
   OpportunityPage,
   OpportunityPlaygroundLink,
   OpportunityQuery,
+  PersonResult,
   PlaygroundDetail,
+  PlaygroundMember,
+  PlaygroundRole,
   PlaygroundSummary,
   TaskCard,
+  TeamChat,
   UpdateTaskPayload,
 } from '../../types/collab';
 
@@ -33,6 +37,11 @@ export interface CollabSource {
   listPlaygrounds(): Promise<PlaygroundSummary[]>;
   createPlayground(payload: CreatePlaygroundPayload): Promise<PlaygroundDetail>;
   getPlayground(id: number): Promise<PlaygroundDetail>;
+  /** LEAD only; returns the updated member list. 409 if they are already a member. */
+  inviteMember(playgroundId: number, userId: number, role: PlaygroundRole): Promise<PlaygroundMember[]>;
+  searchPeople(q: string): Promise<PersonResult[]>;
+  /** Creates the team chat in Member B's engine on first use and returns its conversation. */
+  openTeamChat(playgroundId: number): Promise<TeamChat>;
 
   getBoard(playgroundId: number): Promise<KanbanBoard>;
   createTask(playgroundId: number, payload: CreateTaskPayload): Promise<TaskCard>;
@@ -84,6 +93,13 @@ export const liveCollabSource: CollabSource = {
   listPlaygrounds: () => request<PlaygroundSummary[]>('/playgrounds'),
   createPlayground: (payload) => request<PlaygroundDetail>('/playgrounds', { method: 'POST', ...json(payload) }),
   getPlayground: (id) => request<PlaygroundDetail>(`/playgrounds/${id}`),
+  inviteMember: (playgroundId, userId, role) =>
+    request<PlaygroundMember[]>(`/playgrounds/${playgroundId}/members`, { method: 'POST', ...json({ userId, role }) }),
+  searchPeople(q) {
+    const qs = new URLSearchParams({ q: q.trim(), limit: '8' });
+    return request<PersonResult[]>(`/users/search?${qs.toString()}`);
+  },
+  openTeamChat: (playgroundId) => request<TeamChat>(`/playgrounds/${playgroundId}/chat`, { method: 'POST' }),
 
   getBoard: (playgroundId) => request<KanbanBoard>(`/playgrounds/${playgroundId}/tasks`),
   async createTask(playgroundId, payload) {

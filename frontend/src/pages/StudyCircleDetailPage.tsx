@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarPlus, Loader2, Lock, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Avatar } from '../components/collab/Avatar';
+import { TeamChatButton } from '../components/collab/TeamChatButton';
 import { PomodoroTimer } from '../components/study/PomodoroTimer';
 import { ResourceList } from '../components/study/ResourceList';
 import { RevisionChecklist } from '../components/study/RevisionChecklist';
@@ -123,7 +124,7 @@ function Sessions({ circleId, source }: { circleId: number; source: StudySource 
 export function StudyCircleDetailPage() {
   const { id } = useParams();
   const circleId = Number(id);
-  const { source } = useStudySource();
+  const { source, demo } = useStudySource();
   const [circle, setCircle] = useState<StudyCircleDetail | null>(null);
   const [missing, setMissing] = useState(false);
   const [joining, setJoining] = useState(false);
@@ -179,7 +180,10 @@ export function StudyCircleDetailPage() {
           {circle.description && <p className="mt-2 max-w-[65ch] text-sm text-slate-300">{circle.description}</p>}
         </div>
         {isMember ? (
-          <span className="shrink-0 rounded bg-slate-800 px-2 py-1 font-mono text-[11px] text-emerald-300">{circle.myRole}</span>
+          <div className="flex shrink-0 items-center gap-2">
+            <TeamChatButton open={() => source.openCircleChat(circle.id)} demo={demo} />
+            <span className="rounded bg-slate-800 px-2 py-1 font-mono text-[11px] text-emerald-300">{circle.myRole}</span>
+          </div>
         ) : (
           <button
             type="button"

@@ -20,6 +20,7 @@ import com.kuetcord.studycircles.repository.StudyCircleMemberRepository;
 import com.kuetcord.studycircles.repository.StudyCircleRepository;
 import com.kuetcord.studycircles.repository.StudyCircleSpecifications;
 import com.kuetcord.studycircles.repository.StudyResourceRepository;
+import com.kuetcord.teamchat.TeamChatService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -54,6 +55,7 @@ public class StudyCircleService {
     private final UserRepository userRepository;
     private final StudyCircleAccessPolicy accessPolicy;
     private final StudySessionService sessionService;
+    private final TeamChatService teamChatService;
 
     @Transactional(readOnly = true)
     public StudyCirclePageDto browse(Long viewerId, Long courseOfferingId, String query, boolean mineOnly,
@@ -114,6 +116,9 @@ public class StudyCircleService {
     public MembershipDto join(Long circleId, Long userId) {
         accessPolicy.requireCircle(circleId);
         boolean newlyJoined = memberRepository.insertIfAbsent(circleId, userId, StudyCircleRole.ATTENDEE.name()) == 1;
+        if (newlyJoined) {
+            teamChatService.syncCircleMembers(circleId);
+        }
         StudyCircleRole role = memberRepository.findRole(circleId, userId).orElseThrow();
         return new MembershipDto(circleId, role, memberRepository.countByStudyCircleId(circleId), newlyJoined);
     }

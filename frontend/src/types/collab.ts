@@ -215,3 +215,21 @@ export interface LinkedPlayground {
   memberCount: number;
   linkedAt: string;
 }
+
+/** A team's chat in Member B's shared message engine; opened at /messaging?c={conversationId}. */
+export interface TeamChat {
+  conversationId: number;
+  type: 'PLAYGROUND' | 'STUDY_CIRCLE';
+  title: string;
+  memberCount: number;
+  created: boolean;
+}
+
+/** A row from GET /api/v1/users/search (Member B's directory). */
+export interface PersonResult {
+  id: number;
+  displayName: string;
+  username: string;
+  department: string | null;
+  batch: string | null;
+}

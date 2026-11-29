@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import * as Tabs from '@radix-ui/react-tabs';
-import { ArrowLeft, ExternalLink, Loader2, Lock, Trophy } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Loader2, Lock, Trophy, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { Avatar } from '../components/collab/Avatar';
+import { TeamChatButton } from '../components/collab/TeamChatButton';
 import { DecisionLog } from '../components/playgrounds/DecisionLog';
+import { InviteTeammate } from '../components/playgrounds/InviteTeammate';
 import { KanbanBoard } from '../components/playgrounds/KanbanBoard';
 import { MilestoneTimeline } from '../components/playgrounds/MilestoneTimeline';
 import { errorMessage, useCollabSource } from '../hooks/useCollabSource';
@@ -21,6 +23,7 @@ export function PlaygroundWorkspacePage() {
   const { source, demo } = useCollabSource();
   const [detail, setDetail] = useState<PlaygroundDetail | null>(null);
   const [missing, setMissing] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -49,6 +52,7 @@ export function PlaygroundWorkspacePage() {
   }
 
   const canEdit = (detail.myRole === 'LEAD' || detail.myRole === 'CONTRIBUTOR') && detail.status !== 'ARCHIVED';
+  const canManage = detail.myRole === 'LEAD' && detail.status !== 'ARCHIVED';
 
   return (
     <div className="space-y-5">
@@ -97,6 +101,33 @@ export function PlaygroundWorkspacePage() {
             <p className="mt-1 font-mono text-[10px] text-emerald-300">{detail.myRole ?? 'VISITOR'}</p>
           </div>
         </div>
+
+        {detail.myRole && (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <TeamChatButton open={() => source.openTeamChat(detail.id)} demo={demo !== null} />
+            {canManage && (
+              <button
+                type="button"
+                aria-expanded={inviteOpen}
+                aria-controls="invite-teammate"
+                onClick={() => setInviteOpen((v) => !v)}
+                className="inline-flex min-w-[7.5rem] items-center justify-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-emerald-500/50 hover:text-white"
+              >
+                <UserPlus className="h-3.5 w-3.5" aria-hidden="true" /> Invite teammate
+              </button>
+            )}
+          </div>
+        )}
+        {canManage && inviteOpen && (
+          <div id="invite-teammate" className="mt-3">
+            <InviteTeammate
+              playgroundId={detail.id}
+              source={source}
+              members={detail.members}
+              onInvited={(members) => setDetail((d) => (d ? { ...d, members } : d))}
+            />
+          </div>
+        )}
 
         {detail.linkedOpportunities.length > 0 && (
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-800 pt-3">
