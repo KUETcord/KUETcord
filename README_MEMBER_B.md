@@ -323,7 +323,7 @@ Only suites that exist and have been run are marked PASS; everything else is `PE
 | **Resilience / Partition** | `useConversationMessages.partition.test.ts` (1) | Client reconnect path | PASS | Offline send stays SENDING → paged `/sync` (2 calls) recovers 3 missed → same-key resend once → late duplicates absorbed |
 | **Performance & Load** | `k6_chat_pagination.js` (50 VUs) | history, `/sync`, inbox, unread count | PASS | CI run 46183205358 (GitHub runner, 50 VUs, 5,000 msgs): p95 history 7.80 ms, older keyset pages 6.86 ms, `/sync` 8.83 ms, inbox 4.09 ms, unread count 2.63 ms; 9,611 requests (127/s), 0 failed, 0 5xx, 0 page gaps, 100% checks |
 | **Acceptance (E2E)** | `JourneyDEAcceptanceIT` (1) | REST + STOMP, real commits | PASS | Live group chat; mute; network drop; retried frame = 1 row, no re-broadcast; `/sync` returns exactly the 2 missed; Bob 2 live pushes + 3 inbox rows; muted Carol 0 new pushes/rows but unread 3 |
-| **CI/CD Smoke Testing** | `messaging_smoke.sh` (in `load-chat.yml`); `deploy.yml` health | Packaged backend + PostgreSQL 16; deployed `/actuator/health` | See CI run | Results in the job summary of the PR's "k6 chat history + inbox" job |
+| **CI/CD Smoke Testing** | `messaging_smoke.sh` (in `load-chat.yml`); `deploy.yml` health | Packaged backend + PostgreSQL 16; deployed `/actuator/health` | PASS | CI run 46241506980: all 17 smoke checks passed (health, sign in, `/ws`, search without e-mails, group 201, history, `/sync`, list, presence, Notify/Mute incl. 400, inbox, unread, read-all) |
 
 **Phase 1 local run (2026-11-19, JDK 21, PostgreSQL 16):** `mvn test` → `Tests run: 51, Failures: 0, Errors: 0` (20 Member B + 31 existing); `mvn verify` → failsafe `AuthFlowIntegrationIT` PASS, `BUILD SUCCESS`.
 
