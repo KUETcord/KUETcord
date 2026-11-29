@@ -226,6 +226,29 @@ C's emitters ────────┴─> outbox_events (PENDING)
   4. Late duplicate broadcasts are absorbed.
 - Server-side eviction stays covered by `DeadSocketEvictionIntegrationTest` (≤ 30 s).
 
+### 2.4 Cross-Module Wiring, Demo Rehearsal & Smoke Test (Phase 6 — implemented)
+
+**Cross-module wiring:**
+- **Chats:** Member C put playground and study-circle chats on this engine in #21. `TeamChatAccessResolver` plugs into `ConversationAccessPolicy`, and team membership is mirrored into `conversation_members`. Messaging needed no change.
+- **Events:** Member A's CT Hub events (`CtHubEventHandler`, #16) and Member C's task, milestone and study-session events all flow through the same `SKIP LOCKED` worker. Each is a handler bean (Open/Closed).
+- **Notifications in team chats:** `MessageCreatedHandler` treats team-chat members as participants. Playground chats therefore notify on every message by default; study circles notify on mentions only.
+
+**Demo rehearsal as a test (`JourneyDEAcceptanceIT`):** real HTTP and real STOMP sockets with real commits, covering presentation Journeys D and E:
+1. Three students; Alice creates the group over REST; a message goes live to Bob and Carol, with RECEIPT after commit.
+2. The worker notifies Carol live.
+3. Carol mutes, and Bob's socket drops.
+4. Alice sends two more messages, then retries one frame with the same key: 1 row, no second broadcast.
+5. Bob reconnects and `/sync` returns exactly the two he missed, in order.
+6. After the worker runs, Bob's new socket gets those two pushes and his inbox holds all three.
+7. Carol gets no push and no new inbox row, but her unread count is 3: muting never hides unread messages.
+
+**Smoke test (`tests/smoke/messaging_smoke.sh`):**
+- Walks the messaging demo path over HTTP: health, sign in, `/ws` SockJS info, people search (no e-mails leaked), create group, history, `/sync`, list, presence, Notify/Mute (default, mute 1 h, list, invalid 400), inbox, unread count, mark all read.
+- Runs in `load-chat.yml` right after k6 and is printed in the job summary.
+- `deploy.yml` (from #13) already checks `/actuator/health` and Prometheus after every deploy to `main`.
+
+**Design patterns & reliability report:** [DESIGN_PATTERNS_MEMBER_B.md](./DESIGN_PATTERNS_MEMBER_B.md) covers the Strategy pattern, the supporting patterns and the reliability table (heartbeats, idempotency, catch-up, crash recovery) with evidence for every row, plus the known limits.
+
 ## 3. Sprint-by-Sprint Development Log
 
 | Sprint / Week | Dates | Key Completed Tasks | Commits / PRs |
@@ -234,8 +257,8 @@ C's emitters ────────┴─> outbox_events (PENDING)
 | **Week 2** | Nov 20 – Nov 23 | ✅ STOMP broker + SockJS, 10s/10s heartbeats, bulkhead pools, slow-consumer limits; JWT `CONNECT` interceptor; fail-closed SUBSCRIBE/SEND guard + 5 frames/s rate limit; idempotent send with RECEIPT-after-commit and async fan-out; `/user/queue/errors`; keyset history; monotonic read state + unread counts; `@mention` resolution; 16 new tests | PR #7 (merged) |
 | **Week 3** | Nov 24 – Nov 30 | ✅ `/sync` gap catch-up; multi-tab presence (ONLINE/IDLE/OFFLINE) + snapshot API; throttled ephemeral typing; real-socket dead-socket chaos test; frontend `/messaging`: reconnect state machine + backoff/jitter, durable STOMP subscriptions, optimistic SENDING/SENT/FAILED with same-key retry, `/sync` on reconnect, virtualized feed, typing & presence UI, break-ui fixtures; 9 backend + 27 frontend tests | PR #11 (merged) |
 | **Week 4** | Nov 27 – Dec 07 | ✅ Notification Center backend: `MESSAGE_CREATED` outbox event in the send transaction; lease-based `SKIP LOCKED` outbox worker on a private `outbox-worker-` scheduler with per-event transactions, exponential backoff and dead-lettering; Strategy-pattern Notify/Mute (`ALL_MESSAGES`/`MENTIONS_ONLY`/`MUTED` + `muteUntil`, judged at send time); single-statement `unnest` inbox insert with dedup; live push to `/user/queue/notifications` after commit; inbox + preference REST APIs; consumes Member C's task/milestone/study-session events; 16 new tests | PR #14 (merged) |
-| **Week 5** | Nov 29 – Dec 14 | ✅ Notification bell (popover inbox, 99+ badge, optimistic mark-one/mark-all, live toasts, reconnect reload, deep links); Notify/Mute header menu (1 h / 8 h / until changed) + muted icons via one preferences call; New group dialog (debounced people search, chips, 3–25 rule) and group info (roles, rename); `GET /users/search`, `GET /notifications/preferences`; k6 chat + inbox load test (50 VUs) with a reproducible CI workflow; frontend network-partition test; 3 backend + 20 frontend tests | `feature/notification-ui-group-dm-loadtest` (PR pending) |
-| **Week 6** | Dec 15 – Dec 21 | Cross-module chat wiring (Playground/Study), presentation rehearsal, demo resilience tests | PR #36 |
+| **Week 5** | Nov 29 – Dec 14 | ✅ Notification bell (popover inbox, 99+ badge, optimistic mark-one/mark-all, live toasts, reconnect reload, deep links); Notify/Mute header menu (1 h / 8 h / until changed) + muted icons via one preferences call; New group dialog (debounced people search, chips, 3–25 rule) and group info (roles, rename); `GET /users/search`, `GET /notifications/preferences`; k6 chat + inbox load test (50 VUs) with a reproducible CI workflow; frontend network-partition test; 3 backend + 20 frontend tests | PR #20 (merged) |
+| **Week 6** | Nov 29 – Dec 21 | ✅ Cross-module wiring verified (team chats via Member C's resolver #21, CT events via Member A's handler #16); Journeys D+E rehearsal automated over real sockets (`JourneyDEAcceptanceIT`); messaging smoke test in CI; design patterns & reliability report | `feature/journey-de-reliability-report` (PR pending) |
 
 ---
 
@@ -299,7 +322,8 @@ Only suites that exist and have been run are marked PASS; everything else is `PE
 | **Adversarial UI (`break-ui`)** | `NotificationBell.test.tsx` (4), `CreateGroupDialog.test.tsx` (4), `MessagingPage.test.tsx` (+2) | Bell, group dialog, mute menu | PASS | 1,284 → 99+; emoji title clamps; 300-char preview truncates; mark-all/mark-one; empty state; validation copy; debounced search; chips; inline server error; mute 1 h → header + list icon; demo group created and opened |
 | **Resilience / Partition** | `useConversationMessages.partition.test.ts` (1) | Client reconnect path | PASS | Offline send stays SENDING → paged `/sync` (2 calls) recovers 3 missed → same-key resend once → late duplicates absorbed |
 | **Performance & Load** | `k6_chat_pagination.js` (50 VUs) | history, `/sync`, inbox, unread count | PASS | CI run 46183205358 (GitHub runner, 50 VUs, 5,000 msgs): p95 history 7.80 ms, older keyset pages 6.86 ms, `/sync` 8.83 ms, inbox 4.09 ms, unread count 2.63 ms; 9,611 requests (127/s), 0 failed, 0 5xx, 0 page gaps, 100% checks |
-| **CI/CD Smoke Testing** | `deploy.yml` Actuator Health | `/actuator/health` | PENDING (Phase 6) | — |
+| **Acceptance (E2E)** | `JourneyDEAcceptanceIT` (1) | REST + STOMP, real commits | PASS | Live group chat; mute; network drop; retried frame = 1 row, no re-broadcast; `/sync` returns exactly the 2 missed; Bob 2 live pushes + 3 inbox rows; muted Carol 0 new pushes/rows but unread 3 |
+| **CI/CD Smoke Testing** | `messaging_smoke.sh` (in `load-chat.yml`); `deploy.yml` health | Packaged backend + PostgreSQL 16; deployed `/actuator/health` | See CI run | Results in the job summary of the PR's "k6 chat history + inbox" job |
 
 **Phase 1 local run (2026-11-19, JDK 21, PostgreSQL 16):** `mvn test` → `Tests run: 51, Failures: 0, Errors: 0` (20 Member B + 31 existing); `mvn verify` → failsafe `AuthFlowIntegrationIT` PASS, `BUILD SUCCESS`.
 
@@ -337,5 +361,6 @@ Only suites that exist and have been run are marked PASS; everything else is `PE
 3. **Step 3:** Create a Group DM with 3 members. Send a message $\rightarrow$ verify instant broadcast without page refresh.
 4. **Step 4 (Resilience Demo):** Disable network in DevTools on Client B. Send 2 messages from Client A. Re-enable network on Client B $\rightarrow$ demonstrate `/sync` catch-up restoring missed messages seamlessly.
 5. **Step 5 (Idempotency Demo):** Inspect database table to confirm client message retries produced exactly 1 database row.
-6. **Step 6 (Notification Mute Demo):** Set Client C's conversation preference to `MUTED`. Send a message $\rightarrow$ Client C's unread counter increments, but no notification toast or inbox entry is generated.
+6. **Step 6 (Notification Mute Demo):** Set Client C's conversation preference to `MUTED` from the bell-off menu in the chat header. Send a message $\rightarrow$ Client C's unread counter increments, but no notification toast or inbox entry is generated, while Client B's bell badge goes up.
+7. **Step 7 (Evidence):** Show the CI job summary: k6 p95 table (50 VUs) and the messaging smoke test. Then show `JourneyDEAcceptanceIT`, which automates Steps 3–6 on every build.
 

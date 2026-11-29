@@ -1,6 +1,7 @@
 name: Chat & Inbox Load Test (k6)
 
-# Member B, Week 5: runs tests/load/k6_chat_pagination.js (50 VUs) against a real backend + PostgreSQL 16.
+# Member B: runs tests/load/k6_chat_pagination.js (50 VUs, Week 5) and the messaging smoke test
+# tests/smoke/messaging_smoke.sh (Week 6) against a real backend + PostgreSQL 16.
 # Runs on demand, and on pull requests that change the script or this workflow, so the numbers are
 # reproducible from the Actions tab instead of from one laptop.
 on:
@@ -9,6 +10,7 @@ on:
     branches: [main, develop]
     paths:
       - 'tests/load/k6_chat_pagination.js'
+      - 'tests/smoke/messaging_smoke.sh'
       - '.github/workflows/load-chat.yml'
 
 permissions:
@@ -126,6 +128,10 @@ jobs:
             -e CONVERSATION_ID="$CONVERSATION_ID" \
             tests/load/k6_chat_pagination.js
 
+      - name: Messaging smoke test (demo path over HTTP)
+        run: |
+          SMOKE_EMAIL="$LOAD_EMAIL" SMOKE_PASSWORD="$LOAD_PASSWORD" SMOKE_SEARCH=k6             bash tests/smoke/messaging_smoke.sh http://localhost:8080 | tee "$RUNNER_TEMP/smoke.txt"
+
       - name: Publish results to the job summary
         if: always()
         run: |
@@ -149,6 +155,9 @@ jobs:
             "| Keyset page gaps | \(.metrics.chat_page_gaps.count // 0) |",
             "| Checks passed | \(.metrics.checks.value * 100 | . * 100 | round / 100)% |"
           ' "$f" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$RUNNER_TEMP/smoke.txt" ]; then
+            { echo; echo "### Messaging smoke test"; echo; echo '```text'; cat "$RUNNER_TEMP/smoke.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload k6 summary and backend log
         if: always()
@@ -157,5 +166,6 @@ jobs:
           name: k6-chat-results
           path: |
             ${{ runner.temp }}/k6-summary.json
+            ${{ runner.temp }}/smoke.txt
             ${{ runner.temp }}/backend.log
           if-no-files-found: ignore
