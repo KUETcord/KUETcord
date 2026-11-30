@@ -18,7 +18,8 @@ import java.time.Instant;
 
 /**
  * A verified campus notice (Campus Pulse): department seminars, club events, academic and career notices.
- * Only staff roles may publish, which is what makes the feed trustworthy (see AnnouncementController).
+ * Staff publish official notices to anyone; a CR publishes only batch notices for their own department
+ * (see AnnouncementService). Each notice carries its author role, so readers can tell the two apart.
  */
 @Entity
 @Table(name = "announcements")

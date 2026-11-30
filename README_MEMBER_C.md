@@ -304,6 +304,58 @@ The same run re-measured the load test: board p95 5.72 ms, move p95 9 ms, 0 serv
 
 **Staging:** the repository has no deploy secrets (`RENDER_DEPLOY_HOOK_URL`, `DEPLOYED_BACKEND_URL`, Vercel). `deploy.yml` therefore skips every step and there is no staging server to smoke-test. Once one exists, run `SMOKE_TOKEN=<jwt> tests/smoke/collab_smoke.sh <url>` against it.
 
+### 2.5 Phase 7: Academic Project Hub and Campus Pulse Year-Term / CR notices (done)
+
+Scope: `MEMBER_C_IMPLEMENTATION_PLAN.md` section 11. Migration `V18__project_hub_and_pulse_year_term.sql`, the version reserved for Member C.
+
+**Academic Project Hub (`com.kuetcord.projecthub`, UI `/course-projects`):**
+- **Schema:**
+  - `academic_projects`: course, deadline, demo room, team size, submission and submitted-list links (`CHECK` http(s)), target department / Year-Term / batch, status, proposer, approving teacher, verifier, optional `linked_playground_id`, `@Version`.
+  - `academic_project_history`: one row per change (action, previous and new status and due date, reason, actor).
+- **Lifecycle (CT-Hub style):**
+  - A CR or staff member proposes and names the course teacher who approves.
+  - The assigned teacher (or a moderator / admin) verifies.
+  - A CR of the target department, the teacher or staff can reschedule, cancel or post links.
+  - Rules live in `ProjectLifecycle`, one transition table (approve from UNVERIFIED or RESCHEDULED; move, cancel or edit anything live; CANCELLED is final). An illegal move is `409`.
+  - Every write carries `expectedVersion`; a stale one is `409` (ADR-010 applied to projects).
+- **Cross-department rule:**
+  - Lists and the calendar filter on the project's **target** batch, falling back to the course's Year-Term only when the project has none, and never on the course's department. CSE 1-1 sees its EEE 1108 project with a `Cross-Dept` badge; EEE does not.
+  - CRs may choose any department's course but only target their own (`403`).
+  - The rule sits in `common.academic.AcademicActor`, shared with Campus Pulse.
+- **Notifications:** `PROJECT_APPROVAL_REQUESTED` / `_VERIFIED` / `_RESCHEDULED` / `_CANCELLED` / `_LINKS_UPDATED` go to the outbox in the same transaction. `ProjectHubEventHandler` delivers them through Member B's SKIP LOCKED worker:
+  - the teacher for a proposal;
+  - course followers, the linked team, the proposer and the teacher for later changes;
+  - never the actor.
+- **Calendar:** `ProjectHubCalendarEventProvider` plugs into Member A's `CalendarEventProvider` SPI. Each deadline is a `PROJECT` item with demo room, status, approver, both links, and a hub path (the playground when one is linked).
+- **Linking a playground:** only a LEAD or CONTRIBUTOR of that playground can link it, so a private board's existence cannot be probed.
+- **No N+1:** project lists load the course and all three people through one entity graph, and history is one projection query.
+- **UI:**
+  - **My Batch** (`3-2 · CSE`) is on by default; **All Terms** opens department and Year-Term filters, the department defaulting to the user's own.
+  - Cards show the batch, a `Cross-Dept` badge, due date, demo room and team size, plus **Submit Project** / **Submitted List** pills and **Open Kanban Playground**.
+  - Approve / Reschedule / Edit links / Cancel appear only for the people the server allows (`projectRules.ts` mirrors the server).
+  - A `409` reloads the latest version with a toast.
+  - The propose form lists courses from every department (the chosen Year-Term's first) and the approving teacher.
+  - Notifications and calendar items open the project (`?focus=`).
+
+**Campus Pulse Year-Term targeting and CR notices:**
+- `announcements` gains `target_year_term`, `target_department`, `target_batch` (null = everyone) and `author_role` (`STAFF` / `CR`), plus `idx_announcements_scope`.
+- **Who may post:**
+  - CRs may now publish batch notices only: their own department (defaulted, `403` otherwise) and a named Year-Term (`400` without; also a database `CHECK`).
+  - Staff may target any Year-Term, department or batch, or everyone.
+- **Feed:** the "My Batch" scope returns a notice when each of its targets is unset or equal to the reader's. A CSE 3-1 student sees CSE 3-1, CSE-wide and campus-wide notices, but not EEE or CSE 2-2 ones.
+- **UI:**
+  - **My Batch** is on by default for students with a Year-Term, with an **All Notices** toggle.
+  - Each card shows an **Official / Staff** or **CR Notice** badge and its audience (`CSE · 3-2`, or `Everyone`).
+  - The composer has Year-Term / Department / Batch selectors; for a CR the department is locked and the Year-Term preset.
+
+**Smoke test:** CI run [46366226320](https://github.com/KUETcord/KUETcord/actions/runs/46366226320) passed 19 of 19 checks. The 4 new ones:
+- the scoped Pulse feed
+- the Project Hub batch listing
+- a student's proposal refused with `403`
+- calendar `PROJECT` items
+
+The k6 board read p95 was 7.13 ms.
+
 ---
 
 ## 3. Sprint-by-Sprint Development Log
@@ -316,6 +368,7 @@ The same run re-measured the load test: board p95 5.72 ms, move p95 9 ms, 0 serv
 | **Week 4** | Dec 01 – Dec 07 | ✅ Contest Board UI (deadline badges, category chips, search, strategy toggle, optimistic bookmarks); opportunity detail with official source and "Start Project Playground"; playground list and workspace; drag-and-drop + dropdown Kanban with optimistic moves, rollback and the 409 "Load Latest Changes" banner; milestone timeline and decision-log accordion; demo data source that enforces the server rules; 32 new frontend tests | [PR #15](https://github.com/KUETcord/KUETcord/pull/15) (`feature/contest-board-kanban-ui`) |
 | **Week 5** | Dec 08 – Dec 14 | ✅ `V15` revision checklist API; Study Circles hub (upcoming-session calendar cards, join, create, CT Hub course deep link); circle page with sessions, optimistic checklist, vetted resources and a drift-free Pomodoro; Campus Pulse feed with category chips and staff composer; 40-VU k6 Kanban load test in CI (board p95 5.83 ms, 0 errors); `EXPLAIN ANALYZE` index verification and N+1 statement count; 9 new backend and 21 new frontend tests | [PR #17](https://github.com/KUETcord/KUETcord/pull/17) (`feature/study-hub-pomodoro-load-test`) |
 | **Week 6** | Dec 15 – Dec 21 | ✅ Playground and study-circle chats on Member B's conversation engine (membership-derived access resolver, exactly-once creation under a row lock, member sync); TASK_ASSIGNED and chat MESSAGE notifications proven end to end through the outbox; Journey B automated over HTTP and through the UI; Invite teammate and Team chat UI; design-patterns document; 15-check collaboration smoke test in CI; 7 new backend and 5 new frontend tests | [PR #21](https://github.com/KUETcord/KUETcord/pull/21) (`feature/team-chat-journey-b`) |
+| **Phase 7** | Dec 22 – Dec 28 | ✅ `V18` Academic Project Hub (CT-style lifecycle, `@Version` 409s, audit history, cross-department target batch, CR own-department rule, outbox notifications, calendar `PROJECT` provider, playground linking); Campus Pulse Year-Term / department / batch targeting with CR batch notices; `/course-projects` page and My Batch Pulse feed with targeted composer; smoke test extended to 19 checks; 29 new backend and 12 new frontend tests | [PR #23](https://github.com/KUETcord/KUETcord/pull/23) (`feature/project-hub-and-pulse-yearterm`) |
 
 ---
 
@@ -392,6 +445,13 @@ In accordance with [DESIGN_GUIDELINES.md](./DESIGN_GUIDELINES.md) and Emil Kowal
 | **Acceptance / E2E (UI)** | `JourneyB.e2e.test.tsx` (2) | `/opportunities` -> `/opportunities/:id` -> `/playgrounds/:id` | PASS | Bookmark, Start Project Playground, Invite Sadia, add an assigned card with her avatar; only the LEAD sees Invite; existing members not offered |
 | **Interaction** | `TeamChatButton.test.tsx` (3) | `<TeamChatButton />` | PASS | Opens `/messaging?c=42`; stays put on 403; preview mode never calls the engine |
 | **CI/CD Smoke Testing** | `collab_smoke.sh` in `load-kanban.yml` run [46186459769](https://github.com/KUETcord/KUETcord/actions/runs/46186459769) | Health + 14 collaboration endpoints | PASS | `Collaboration smoke test passed: 15 checks`. Not run on staging: no deploy secrets are configured, so no staging server exists |
+| **Unit / State machine** | `ProjectLifecycleTest` (16) | `ProjectLifecycle` | PASS | Full transition matrix: approve from UNVERIFIED / RESCHEDULED; move, cancel or edit anything live; approving twice and any change to a cancelled project is a 409 with a clear message |
+| **Unit / Notifications** | `ProjectHubEventHandlerTest` (2) | `ProjectHubEventHandler` | PASS | Approval request to the teacher with course, proposer and due date; updates fan out once per recipient, never to the actor |
+| **Integration / Security** | `ProjectHubControllerIntegrationTest` (6) | `/api/v1/course-projects/**` | PASS | CR proposal targets own department and the course's Year-Term, audited; cross-department EEE course for CSE allowed, targeting EEE 403; staff target anything; target-batch filtering; only the assigned teacher approves; stale version 409; reschedule audited; cancelled final; links post / clear / validate; playground linking 403 / 404 / 200; other-department CR and students 403; validation 400s; V18 link `CHECK` |
+| **Integration / RBAC** | `AnnouncementTargetingIntegrationTest` (4) | `/api/v1/announcements` | PASS | CR batch notice (defaults to own department, CR role); missing Year-Term 400; other department 403; staff target freely or everyone; My Batch scope excludes other batches; V18 CR-scope `CHECK` |
+| **Cross-module (real commits)** | `ProjectHubNotificationAndCalendarIT` (1) | Project Hub -> outbox -> inbox; Project Hub -> Academic Calendar | PASS | Teacher gets the approval request; follower and proposer get the approval, the approving teacher does not; CSE 1-1 calendar shows the EEE 1108 deadline with room, link and hub path; EEE calendar does not |
+| **Frontend (Vitest)** | `demoProjectHubSource.test.ts` (5), `ProjectHubPage.test.tsx` (4), Campus Pulse Phase 7 (3) | `/course-projects`, `/campus-pulse` | PASS | My Batch default with cross-department card and links; CR proposes cross-department project; teacher approves and history records it; CR reschedules and posts links; student read-only; CR notice composer locked to own department; staff targeting; All Notices |
+| **Automated CI (Phase 7)** | `ci.yml` run [46366226329](https://github.com/KUETcord/KUETcord/actions/runs/46366226329), smoke run [46366226320](https://github.com/KUETcord/KUETcord/actions/runs/46366226320) | Backend, frontend, Docker, PR title, smoke | PASS | Backend: `Tests run: 258, Failures: 0, Errors: 0, Skipped: 0` plus 18 failsafe ITs; frontend `Test Files 36 passed (36)`; `Collaboration smoke test passed: 19 checks` |
 | **Automated CI (Week 6)** | `ci.yml` run [46186459794](https://github.com/KUETcord/KUETcord/actions/runs/46186459794) | Backend, frontend, Docker | PASS | Backend: `Tests run: 230, Failures: 0, Errors: 0, Skipped: 0` plus 16 failsafe ITs; frontend `Test Files 34 passed (34)` |
 
 ---
@@ -416,6 +476,10 @@ In accordance with [DESIGN_GUIDELINES.md](./DESIGN_GUIDELINES.md) and Emil Kowal
   - *Context:* playgrounds and study circles need chat. A second chat stack would duplicate Member B's history, STOMP, typing and notifications. Copying members into `conversation_members` and using them for access would let chat access drift from the board when people join, leave or change role.
   - *Decision:* one `PLAYGROUND` / `STUDY_CIRCLE` conversation per team, created on first open under a row lock and linked through the team's `conversation_id`. Access is decided by `TeamChatAccessResolver` from team roles. `conversation_members` is only a projection, synced on open, invite and join, for Member B's list and notifications.
   - *Consequences:* no messaging code changed, and roles (VIEWER read-only, archived frozen) apply to chat the moment they change on the board. Projection rows are refreshed on the next open or membership change; until then a removed member can still receive a notification preview. That window is acceptable for the demo, and an event-driven sync would close it.
+- **ADR-013:** Academic Projects Target a Student Batch, Not a Course Department.
+  - *Context:* KUET students regularly take sessional projects offered by another department (CSE 1-1 in EEE 1108). Filtering by the course's department hides those projects from the students who must do them. Letting CRs post for any department would let one batch's CR edit another's deadlines.
+  - *Decision:* every project stores `target_department` (NOT NULL) and `target_year_term`. Hub, calendar and notifications filter on these, falling back to the course's Year-Term only when unset. `AcademicActor` lets a CR pick any course but only target their own department, in both Project Hub and Campus Pulse. Staff may target any department.
+  - *Consequences:* a batch sees exactly its projects whichever department teaches them, shown with a Cross-Dept badge. It matches Member A's V19 rule for CT Hub, so the Academic Calendar is consistent across hubs. The cost is one extra column and index per hub table, plus a CR who has not set their department cannot post until they do.
 - **Design patterns:** see [DESIGN_PATTERNS_MEMBER_C.md](./DESIGN_PATTERNS_MEMBER_C.md).
 
 ---
@@ -434,5 +498,10 @@ In accordance with [DESIGN_GUIDELINES.md](./DESIGN_GUIDELINES.md) and Emil Kowal
 7. **Step 7:** Open Campus Pulse and filter by Department. Switch the preview role to Teacher to show the staff-only composer.
 8. **Step 8 (Performance):** open the `load-kanban.yml` run summary (board p95 5.83 ms at 40 VUs) and the `[query-plan]` lines in the CI backend log.
 9. **Step 9 (Integration, signed in):** on the playground from Step 3, click **Invite teammate**, invite a classmate, then assign them the card. Their bell shows "You were assigned …". Click **Team chat** to land in Core Messaging on the team's conversation; their reply notifies you.
-10. **Step 10 (Smoke):** show the "Collaboration smoke test" section of the `load-kanban.yml` run summary: 15 checks from health to the inbox.
+10. **Step 10 (Smoke):** show the "Collaboration smoke test" section of the `load-kanban.yml` run summary: 19 checks from health to the inbox.
+11. **Step 11 (Phase 7, preview mode as the CR):** open Project Hub.
+    - **My Batch (3-2 · CSE)** shows the EEE 3110 project with a **Cross-Dept** badge.
+    - Propose a project for EEE 3110. The department is locked to CSE.
+    - Switch to Teacher and **Approve** the shortest-path project. The history shows it.
+    - Open Campus Pulse: the **CR Notice** for CSE 3-2 is on top, and **All Notices** reveals the EEE 3-1 notice.
 
