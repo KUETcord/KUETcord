@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'sonner';
+import { CourseworkHubView } from './components/coursework/CourseworkHubView';
 import { AppShell } from './components/layout/AppShell';
 import { AuthProvider } from './context/AuthContext';
 import { RealtimeProvider } from './context/RealtimeContext';
@@ -10,7 +11,6 @@ import { CalendarPage } from './pages/CalendarPage';
 import { CampusPulsePage } from './pages/CampusPulsePage';
 import { CtHubPage } from './pages/CtHubPage';
 import { MessagingPage } from './pages/MessagingPage';
-import { ModuleSlotPage } from './pages/ModuleSlotPage';
 import { OpportunitiesPage } from './pages/OpportunitiesPage';
 import { OpportunityDetailPage } from './pages/OpportunityDetailPage';
 import { OverviewPage } from './pages/OverviewPage';
@@ -31,26 +31,8 @@ export function AppRoutes() {
         <Route path="/labtest-hub" element={<CtHubPage assessmentType="LABTEST" />} />
         <Route path="/quiz-hub" element={<CtHubPage assessmentType="QUIZ" />} />
         <Route path="/term-hub" element={<TermHubPage />} />
-        <Route
-          path="/assignments"
-          element={
-            <ModuleSlotPage
-              title="Assignment Hub"
-              owner="Member B"
-              description="Course assignments with Year–Term filtering, teacher approval, optional submission links, and submitted-list links mount into this route."
-            />
-          }
-        />
-        <Route
-          path="/presentations"
-          element={
-            <ModuleSlotPage
-              title="Presentation Hub"
-              owner="Member B"
-              description="Class presentations with room scheduling, Year–Term filtering, teacher approval, optional submission links, and submitted-list links mount into this route."
-            />
-          }
-        />
+        <Route path="/assignments" element={<CourseworkHubView workType="ASSIGNMENT" />} />
+        <Route path="/presentations" element={<CourseworkHubView workType="PRESENTATION" />} />
         <Route path="/course-projects" element={<ProjectHubPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="/admin" element={<AdminConsolePage />} />

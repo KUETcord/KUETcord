@@ -104,6 +104,10 @@ export function notificationHref(item: Pick<NotificationItem, 'targetType' | 'ta
       return `/study-circles/${item.targetId}`;
     case 'PROJECT':
       return `/course-projects?focus=${item.targetId}`;
+    case 'ASSIGNMENT':
+      return `/assignments?focus=${item.targetId}`;
+    case 'PRESENTATION':
+      return `/presentations?focus=${item.targetId}`;
     case 'CT_EVENT':
       return '/ct-hub';
     default:

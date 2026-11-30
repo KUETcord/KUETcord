@@ -79,5 +79,7 @@ describe('badge and links', () => {
     expect(notificationHref({ targetType: 'PLAYGROUND', targetId: 3 })).toBe('/playgrounds/3');
     expect(notificationHref({ targetType: 'STUDY_CIRCLE', targetId: 4 })).toBe('/study-circles/4');
     expect(notificationHref({ targetType: 'CT_EVENT', targetId: 9 })).toBe('/ct-hub');
+    expect(notificationHref({ targetType: 'ASSIGNMENT', targetId: 7 })).toBe('/assignments?focus=7');
+    expect(notificationHref({ targetType: 'PRESENTATION', targetId: 8 })).toBe('/presentations?focus=8');
   });
 });

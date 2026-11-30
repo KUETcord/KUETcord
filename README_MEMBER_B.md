@@ -249,6 +249,38 @@ C's emitters ────────┴─> outbox_events (PENDING)
 
 **Design patterns & reliability report:** [DESIGN_PATTERNS_MEMBER_B.md](./DESIGN_PATTERNS_MEMBER_B.md) covers the Strategy pattern, the supporting patterns and the reliability table (heartbeats, idempotency, catch-up, crash recovery) with evidence for every row, plus the known limits.
 
+### 2.5 Assignment Hub & Presentation Hub (Phase 7 — implemented)
+
+**One model, two hubs (V17):**
+- `coursework_items` holds both, with `work_type IN ('ASSIGNMENT','PRESENTATION')`; `coursework_history` is the audit trail.
+- Columns follow the plan: `location_or_room`, optional `submission_link` / `submitted_list_link` (DB `CHECK ~* '^https?://'`), `target_department NOT NULL` (upper-case CHECK) + `target_year_term` (whitelist CHECK), `target_batch`, `status`, `submitted_by` / `verified_by` / `assigned_teacher_id`, `version`.
+- Indexes:
+  - `idx_coursework_type_target_due (work_type, target_department, target_year_term, due_at)`: the hub and calendar query, with the type prefix because every query filters by type.
+  - `idx_coursework_type_course_due` (per-course lists).
+  - Partial `idx_coursework_teacher (assigned_teacher_id, status)`.
+
+**Backend (`com.kuetcord.coursework`):**
+- **Same lifecycle and rules as CT Hub and Member C's Project Hub,** so the three hubs behave identically:
+  - `CourseworkLifecycle` is the transition table (approve from UNVERIFIED/RESCHEDULED; reschedule, cancel and links from any live state; CANCELLED is final). An illegal move is a 409 whose message names the hub.
+  - Every write carries `expectedVersion` (409 when stale). `AcademicActor` enforces the CR own-department rule: a CR may choose any department's course (e.g. EEE 1107) but only target their own department (403).
+- **Filtering is always by the target batch,** with the course's Year-Term as a fallback only when the item has none, never by the course's department. A CSE 1-1 EEE 1107 assignment appears for CSE and not for EEE, and the card shows a `Cross-Dept` badge.
+- **Notifications:**
+  - Each change writes a `COURSEWORK_*` outbox event in the same transaction. The audience is course followers, the proposer and the assigned teacher, minus the actor; a CR rescheduling therefore notifies the teacher, as the plan requires.
+  - `CourseworkEventHandler` registers with the existing `SKIP LOCKED` worker: one new handler bean, with no change to the worker (Open/Closed, as with #16 and #23).
+  - Bell entries target `ASSIGNMENT` / `PRESENTATION` and open the right hub with `?focus=<id>`.
+- **Calendar:** `CourseworkCalendarEventProvider` implements Member A's `CalendarEventProvider` SPI for `ASSIGNMENT` and `PRESENTATION`, in one query when both are requested, carrying `room`, both links and `hubPath`.
+
+**Frontend:**
+- `/assignments` and `/presentations` both render the shared `<CourseworkHubView workType=…/>`, with wording from `COURSEWORK_COPY` ("Submit Work" vs "Submit Slides", "Submission place" vs "Room").
+- **My Batch** (e.g. `3-2 · CSE`) is on by default when the user has a Year-Term; **All Terms** opens department and Year-Term filters, with the department defaulting to the user's own. `?focus=` (calendar and bell links) opens and highlights the item.
+- **Cards:** due time (`tabular-nums`) with "in 3 days", room, a `Cross-Dept` badge, and CTA pills with `target="_blank" rel="noopener noreferrer"`. Pills render only for `http(s)` links (`isSafeHttpUrl`), so a `javascript:` value can never become clickable even if one reached the data.
+- **Actions** per role: Approve (assigned teacher or staff); Reschedule, Cancel and an **Edit Links modal** (Radix Dialog) for CRs of the target department, the teacher and staff.
+- **Edit Links modal:** sends only the fields that changed, and blocks unsafe schemes before the round trip.
+- **409 handling:** a stale version reloads the list with a Sonner toast.
+- **Demo mode:** `createDemoCourseworkSource` enforces the same rules (403, 409, 400) on seed data, including a cross-department EEE 3110 lab report.
+
+**Top-bar bell (§11.1.3):** already mounted in `<AppShell />` in Phase 5 (#20). Phase 7 only adds the two new targets to `notificationHref`.
+
 ## 3. Sprint-by-Sprint Development Log
 
 | Sprint / Week | Dates | Key Completed Tasks | Commits / PRs |
@@ -258,9 +290,11 @@ C's emitters ────────┴─> outbox_events (PENDING)
 | **Week 3** | Nov 24 – Nov 30 | ✅ `/sync` gap catch-up; multi-tab presence (ONLINE/IDLE/OFFLINE) + snapshot API; throttled ephemeral typing; real-socket dead-socket chaos test; frontend `/messaging`: reconnect state machine + backoff/jitter, durable STOMP subscriptions, optimistic SENDING/SENT/FAILED with same-key retry, `/sync` on reconnect, virtualized feed, typing & presence UI, break-ui fixtures; 9 backend + 27 frontend tests | PR #11 (merged) |
 | **Week 4** | Nov 27 – Dec 07 | ✅ Notification Center backend: `MESSAGE_CREATED` outbox event in the send transaction; lease-based `SKIP LOCKED` outbox worker on a private `outbox-worker-` scheduler with per-event transactions, exponential backoff and dead-lettering; Strategy-pattern Notify/Mute (`ALL_MESSAGES`/`MENTIONS_ONLY`/`MUTED` + `muteUntil`, judged at send time); single-statement `unnest` inbox insert with dedup; live push to `/user/queue/notifications` after commit; inbox + preference REST APIs; consumes Member C's task/milestone/study-session events; 16 new tests | PR #14 (merged) |
 | **Week 5** | Nov 29 – Dec 14 | ✅ Notification bell (popover inbox, 99+ badge, optimistic mark-one/mark-all, live toasts, reconnect reload, deep links); Notify/Mute header menu (1 h / 8 h / until changed) + muted icons via one preferences call; New group dialog (debounced people search, chips, 3–25 rule) and group info (roles, rename); `GET /users/search`, `GET /notifications/preferences`; k6 chat + inbox load test (50 VUs) with a reproducible CI workflow; frontend network-partition test; 3 backend + 20 frontend tests | PR #20 (merged) |
-| **Week 6** | Nov 29 – Dec 21 | ✅ Cross-module wiring verified (team chats via Member C's resolver #21, CT events via Member A's handler #16); Journeys D+E rehearsal automated over real sockets (`JourneyDEAcceptanceIT`); messaging smoke test in CI; design patterns & reliability report | `feature/journey-de-reliability-report` (PR pending) |
+| **Week 6** | Nov 29 – Dec 21 | ✅ Cross-module wiring verified (team chats via Member C's resolver #21, CT events via Member A's handler #16); Journeys D+E rehearsal automated over real sockets (`JourneyDEAcceptanceIT`); messaging smoke test in CI; design patterns & reliability report | PR #22 (merged) |
+| **Week 7** (Phase 7) | Nov 30 – | ✅ Assignment Hub & Presentation Hub: V17 `coursework_items` + history (CHECKs, target-batch indexes); `/api/v1/coursework` with lifecycle table, `@Version` 409s, CR own-department rule, cross-department target filtering; `COURSEWORK_*` outbox → bell via `CourseworkEventHandler`; `CourseworkCalendarEventProvider` (ASSIGNMENT / PRESENTATION on `/calendar`); shared `CourseworkHubView` (My Batch default, All Terms, Cross-Dept, safe CTA pills, Edit Links modal, propose form, focus links, demo store); 13 backend + 8 frontend tests | `feature/assignment-and-presentation-hubs` (PR pending) |
 
 ---
+
 
 ## 4. UI Craft & Design Guidelines Implementation (From `skills-main`)
 
@@ -323,6 +357,10 @@ Only suites that exist and have been run are marked PASS; everything else is `PE
 | **Resilience / Partition** | `useConversationMessages.partition.test.ts` (1) | Client reconnect path | PASS | Offline send stays SENDING → paged `/sync` (2 calls) recovers 3 missed → same-key resend once → late duplicates absorbed |
 | **Performance & Load** | `k6_chat_pagination.js` (50 VUs) | history, `/sync`, inbox, unread count | PASS | CI run 46183205358 (GitHub runner, 50 VUs, 5,000 msgs): p95 history 7.80 ms, older keyset pages 6.86 ms, `/sync` 8.83 ms, inbox 4.09 ms, unread count 2.63 ms; 9,611 requests (127/s), 0 failed, 0 5xx, 0 page gaps, 100% checks |
 | **Acceptance (E2E)** | `JourneyDEAcceptanceIT` (1) | REST + STOMP, real commits | PASS | Live group chat; mute; network drop; retried frame = 1 row, no re-broadcast; `/sync` returns exactly the 2 missed; Bob 2 live pushes + 3 inbox rows; muted Carol 0 new pushes/rows but unread 3 |
+| **Unit (Phase 7)** | `CourseworkLifecycleTest` (3), `CourseworkEventHandlerTest` (2) | Transition table, bell formatting | PASS | Every transition cell; CANCELLED final with hub-specific message; title / preview (course · room · reason), actor and duplicate recipients dropped, target = work type; payload without recipients retried |
+| **Integration (Phase 7)** | `CourseworkControllerIntegrationTest` (7) | `/api/v1/coursework` + V17 | PASS | CR proposal audited, student 403; cross-dept CR 403 when targeting EEE, staff may; type separation and target-batch filters (EEE feed empty, bad Year-Term / type 400); lifecycle with stale 409s and final CANCELLED; links post / clear / `javascript:` 400 / other-dept CR 403; validation 400s; DB CHECKs reject `ftp://` and unknown `work_type` |
+| **Acceptance (Phase 7)** | `CourseworkNotificationAndCalendarIT` (1) | outbox → worker → bell, calendar SPI | PASS | Teacher asked to approve both items; CR reschedule notifies teacher and follower, not the CR; CSE 1-1 calendar shows the EEE 1107 assignment and presentation with room, links and `hubPath`; type filter; EEE calendar shows neither |
+| **Frontend (Phase 7)** | `CourseworkHub.test.tsx` (5), `demoCourseworkSource.test.ts` (2), `notificationStore.test.ts` (+2 links) | Both hubs, demo store | PASS | My Batch default, hubs never mix, Cross-Dept, pills `_blank` + `noopener noreferrer`; focus link opens history; Edit Links modal blocks `javascript:` then saves; CR proposal with locked department; teacher approves, student read-only; demo store 403 / 409 / 400 |
 | **CI/CD Smoke Testing** | `messaging_smoke.sh` (in `load-chat.yml`); `deploy.yml` health | Packaged backend + PostgreSQL 16; deployed `/actuator/health` | PASS | CI run 46241506980: all 17 smoke checks passed (health, sign in, `/ws`, search without e-mails, group 201, history, `/sync`, list, presence, Notify/Mute incl. 400, inbox, unread, read-all) |
 
 **Phase 1 local run (2026-11-19, JDK 21, PostgreSQL 16):** `mvn test` → `Tests run: 51, Failures: 0, Errors: 0` (20 Member B + 31 existing); `mvn verify` → failsafe `AuthFlowIntegrationIT` PASS, `BUILD SUCCESS`.
@@ -334,6 +372,8 @@ Only suites that exist and have been run are marked PASS; everything else is `PE
 **Phase 4 local run (2026-11-27, rebased on develop incl. Study Circles #12, Docker/k6/CD #13):** `mvn verify` → surefire `Tests run: 208, Failures: 0, Errors: 0` (16 new Member B), failsafe `Tests run: 5, Failures: 0`, `BUILD SUCCESS`. No frontend changes in this phase.
 
 **Phase 5 local run (2026-11-29, rebased on develop incl. #15–#18):** `mvn verify` → surefire `Tests run: 225, Failures: 0, Errors: 0` (3 new Member B), failsafe `Tests run: 13, Failures: 0`, `BUILD SUCCESS`. Frontend `npm run typecheck` clean, `npm run test` → `Tests 116 passed (116)` (20 new Member B), `npm run build` ✓.
+
+**Phase 7 local run (2026-11-30, rebased on develop incl. #22, #23):** surefire `Tests run: 270, Failures: 0` (13 new Member B incl. 1 IT below). A first full run hit one failure in `RequestCoalescerUnitTest` (Member A, timing-sensitive, unrelated); it passed 3/3 when re-run alone and in the next full run. Failsafe 18/19: `CourseworkNotificationAndCalendarIT` and `JourneyDEAcceptanceIT` PASS; `CtHubQueryIndexIT` fails only on the long-lived local DB (planner statistics) and passes on CI's fresh DB. Frontend: typecheck clean, `Tests 143 passed (143)` (8 new Member B), `npm run build` ✓.
 
 ---
 
