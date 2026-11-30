@@ -108,6 +108,23 @@ export function ChatPanel({
     return typingUserIds.map((id) => byId.get(id) ?? 'Someone');
   }, [members, typingUserIds]);
 
+  const restrictMentionsToMembers = conversation.type === 'DIRECT' || conversation.type === 'GROUP_DM';
+
+  const mentionableMembers = useMemo(
+    () => members.filter((m) => m.userId !== me.id),
+    [members, me.id],
+  );
+
+  const allowedMentionUsernames = useMemo<ReadonlySet<string> | undefined>(() => {
+    if (!restrictMentionsToMembers) return undefined;
+    const allowed = new Set<string>();
+    for (const m of members) {
+      if (m.username) allowed.add(m.username.toLowerCase());
+    }
+    if (me.username) allowed.add(me.username.toLowerCase());
+    return allowed;
+  }, [restrictMentionsToMembers, members, me.username]);
+
   const title = conversation.displayTitle ?? conversation.title ?? 'Conversation';
   const subtitle =
     conversation.type === 'DIRECT'
@@ -167,6 +184,7 @@ export function ChatPanel({
             messages={state.messages}
             currentUserId={me.id}
             currentUsername={me.username}
+            allowedMentionUsernames={allowedMentionUsernames}
             prependedCount={state.prependedCount}
             hasMore={state.hasMore}
             onLoadOlder={loadOlder}
@@ -187,8 +205,9 @@ export function ChatPanel({
         placeholder={offline ? 'Offline: reconnect to send messages' : `Message ${title}`}
         onSend={send}
         onTyping={notifyTyping}
-        onSearchUsers={onSearchUsers}
-        members={members}
+        onSearchUsers={restrictMentionsToMembers ? undefined : onSearchUsers}
+        mentionableMembers={mentionableMembers}
+        restrictMentionsToMembers={restrictMentionsToMembers}
         currentUserId={me.id}
       />
     </section>

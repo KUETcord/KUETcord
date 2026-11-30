@@ -43,8 +43,8 @@ function summary(id: number, type: ConversationSummary['type'], title: string | 
   return { id, type, title, displayTitle, peerUserId, memberCount, unreadCount, updatedAt: minutesAgo(minutes) };
 }
 
-export function buildChatFixture(mode: ChatFixtureMode, me: { id: number; displayName: string }): ChatFixture {
-  const meMember = member(me.id, me.displayName, 'me', 'GROUP_OWNER');
+export function buildChatFixture(mode: ChatFixtureMode, me: { id: number; displayName: string; username?: string }): ChatFixture {
+  const meMember = member(me.id, me.displayName, me.username ?? 'me', 'GROUP_OWNER');
 
   if (mode === 'empty') {
     return { conversations: [], members: {}, messages: {} };

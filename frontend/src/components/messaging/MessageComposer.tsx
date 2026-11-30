@@ -30,7 +30,12 @@ interface Props {
   onSend: (content: string) => void;
   onTyping: () => void;
   onSearchUsers?: (query: string) => Promise<UserSearchResult[]>;
-  members?: ConversationMember[];
+  mentionableMembers?: ConversationMember[];
+  /**
+   * When true (DIRECT and GROUP_DM conversations), strictly filter @mention autocomplete
+   * against `mentionableMembers` and NEVER invoke global `onSearchUsers`.
+   */
+  restrictMentionsToMembers?: boolean;
   currentUserId?: number;
 }
 
@@ -41,7 +46,8 @@ export function MessageComposer({
   onSend,
   onTyping,
   onSearchUsers,
-  members = [],
+  mentionableMembers = [],
+  restrictMentionsToMembers = false,
   currentUserId,
 }: Props) {
   const [draft, setDraft] = useState('');
@@ -57,7 +63,7 @@ export function MessageComposer({
   const localResults = useMemo<UserSearchResult[]>(() => {
     if (!mention) return [];
     const needle = mention.query.toLowerCase();
-    return members
+    return mentionableMembers
       .filter((m) => m.username && m.userId !== currentUserId)
       .filter(
         (m) =>
@@ -73,10 +79,10 @@ export function MessageComposer({
         batch: null,
         avatarUrl: null,
       }));
-  }, [mention, members, currentUserId]);
+  }, [mention, mentionableMembers, currentUserId]);
 
   useEffect(() => {
-    if (!mention || !onSearchUsers) {
+    if (!mention || restrictMentionsToMembers || !onSearchUsers) {
       setRemoteResults([]);
       return undefined;
     }
@@ -94,20 +100,22 @@ export function MessageComposer({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [mention, onSearchUsers]);
+  }, [mention, restrictMentionsToMembers, onSearchUsers]);
 
   const suggestions = useMemo<UserSearchResult[]>(() => {
     if (!mention) return [];
+    const candidates = restrictMentionsToMembers ? localResults : [...remoteResults, ...localResults];
     const seen = new Set<number>();
     const merged: UserSearchResult[] = [];
-    for (const candidate of [...remoteResults, ...localResults]) {
+    for (const candidate of candidates) {
       if (!candidate.username || seen.has(candidate.id)) continue;
+      if (currentUserId != null && candidate.id === currentUserId) continue;
       seen.add(candidate.id);
       merged.push(candidate);
       if (merged.length >= 8) break;
     }
     return merged;
-  }, [mention, remoteResults, localResults]);
+  }, [mention, restrictMentionsToMembers, remoteResults, localResults, currentUserId]);
 
   useEffect(() => {
     setActiveIndex(0);

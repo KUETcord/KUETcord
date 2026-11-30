@@ -29,7 +29,7 @@ export function MessagingPage() {
   const live = client != null;
 
   const fixture = useMemo(
-    () => (user && !live ? buildChatFixture(fixtureMode, { id: user.id, displayName: user.displayName }) : null),
+    () => (user && !live ? buildChatFixture(fixtureMode, { id: user.id, displayName: user.displayName, username: user.username }) : null),
     [fixtureMode, live, user],
   );
 
@@ -266,7 +266,7 @@ export function MessagingPage() {
               preference={preferences[selected.id]}
               onChooseMode={(choice) => chooseMode(selected, choice)}
               onRename={(title) => renameConversation(selected.id, title)}
-              onSearchUsers={searchUsersForMentions}
+              onSearchUsers={selected.type === 'DIRECT' || selected.type === 'GROUP_DM' ? undefined : searchUsersForMentions}
             />
           ) : (
             <div className="flex h-full items-center justify-center p-6 text-sm text-slate-500">

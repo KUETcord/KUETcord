@@ -34,19 +34,36 @@ interface Props {
   grouped: boolean;
   onRetry: (clientKey: string) => void;
   currentUsername?: string | null;
+  /**
+   * When provided (DIRECT and GROUP_DM conversations), only usernames in this set render
+   * as clickable mention pills; any other `@token` renders as plain text.
+   */
+  allowedMentionUsernames?: ReadonlySet<string>;
 }
 
-function renderMessageContent(content: string | null, isOwn: boolean, currentUsername?: string | null): ReactNode {
+function renderMessageContent(
+  content: string | null,
+  isOwn: boolean,
+  currentUsername?: string | null,
+  allowedMentionUsernames?: ReadonlySet<string>,
+): ReactNode {
   if (!content) return null;
   const parts: ReactNode[] = [];
   let lastIndex = 0;
   const selfLower = currentUsername?.toLowerCase() ?? null;
+  const allowedLower = allowedMentionUsernames
+    ? new Set(Array.from(allowedMentionUsernames, (u) => u.toLowerCase()))
+    : null;
 
   for (const match of content.matchAll(MENTION_TOKEN_RE)) {
     const matchIndex = match.index ?? 0;
     const rawToken = match[1] ?? '';
     const cleanedUsername = rawToken.replace(/[.-]+$/, '');
     if (!cleanedUsername) continue;
+
+    if (allowedLower && !allowedLower.has(cleanedUsername.toLowerCase())) {
+      continue;
+    }
 
     if (matchIndex > lastIndex) {
       parts.push(content.slice(lastIndex, matchIndex));
@@ -96,6 +113,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   grouped,
   onRetry,
   currentUsername,
+  allowedMentionUsernames,
 }: Props) {
   const name = message.senderName ?? 'Unknown student';
   const time = timeFormat.format(new Date(message.createdAt));
@@ -155,7 +173,9 @@ export const ChatMessageItem = memo(function ChatMessageItem({
             message.deleted && 'italic text-slate-400',
           )}
         >
-          {message.deleted ? 'This message was deleted' : renderMessageContent(message.content, isOwn, currentUsername)}
+          {message.deleted
+            ? 'This message was deleted'
+            : renderMessageContent(message.content, isOwn, currentUsername, allowedMentionUsernames)}
         </div>
 
         {isOwn && <DeliveryStatus message={message} onRetry={onRetry} />}

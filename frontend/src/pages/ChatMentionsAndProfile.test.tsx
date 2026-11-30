@@ -3,19 +3,35 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '../context/AuthContext';
 import { RealtimeProvider } from '../context/RealtimeContext';
+import { ChatPanel } from '../components/messaging/ChatPanel';
 import { MessageComposer } from '../components/messaging/MessageComposer';
 import { ChatMessageItem } from '../components/messaging/ChatMessageItem';
 import { UserProfilePage } from './UserProfilePage';
 import type { ChatMessage } from '../lib/chat/messageStore';
+import type { ConversationMember, ConversationSummary } from '../types/messaging';
 import type { UserSearchResult } from '../types/notifications';
 
 const MOCK_USERS: UserSearchResult[] = [
   { id: 102, displayName: 'Sadia Islam', username: 'sadia', department: 'CSE', batch: '2k21', avatarUrl: null },
   { id: 103, displayName: 'Rahim Ahmed', username: 'rahim_2k21', department: 'CSE', batch: '2k21', avatarUrl: null },
+  { id: 999, displayName: 'Outsider Student', username: 'outsider', department: 'EEE', batch: '2k21', avatarUrl: null },
+];
+
+const ME = { id: 1, displayName: 'Abir Hossain', username: 'abir' };
+
+const GROUP_MEMBERS: ConversationMember[] = [
+  { userId: 1, displayName: 'Abir Hossain', username: 'abir', groupRole: 'GROUP_OWNER', joinedAt: '2026-11-20T00:00:00Z' },
+  { userId: 102, displayName: 'Sadia Islam', username: 'sadia', groupRole: 'GROUP_ADMIN', joinedAt: '2026-11-20T00:00:00Z' },
+  { userId: 103, displayName: 'Rahim Ahmed', username: 'rahim_2k21', groupRole: 'GROUP_MEMBER', joinedAt: '2026-11-20T00:00:00Z' },
+];
+
+const DIRECT_MEMBERS: ConversationMember[] = [
+  { userId: 1, displayName: 'Abir Hossain', username: 'abir', groupRole: 'GROUP_MEMBER', joinedAt: '2026-11-20T00:00:00Z' },
+  { userId: 102, displayName: 'Sadia Islam', username: 'sadia', groupRole: 'GROUP_MEMBER', joinedAt: '2026-11-20T00:00:00Z' },
 ];
 
 describe('Chat @mentions and User Profiles', () => {
-  it('opens @mention autocomplete in MessageComposer and inserts @username without sending on Enter', async () => {
+  it('opens @mention autocomplete in MessageComposer (CHANNEL) and inserts @username without sending on Enter', async () => {
     const onSend = vi.fn();
     const onTyping = vi.fn();
     const onSearchUsers = vi.fn(async (q: string) =>
@@ -54,7 +70,145 @@ describe('Chat @mentions and User Profiles', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
-  it('highlights @mentions with own-mention styling and links sender and mentions to profile routes', () => {
+  it('restricts @mention autocomplete strictly to active members in GROUP_DM and NEVER calls global onSearchUsers', async () => {
+    const onSearchUsers = vi.fn(async () => MOCK_USERS);
+    const groupConv: ConversationSummary = {
+      id: 10,
+      type: 'GROUP_DM',
+      title: 'CSE 3220 Lab Team',
+      displayTitle: 'CSE 3220 Lab Team',
+      peerUserId: null,
+      memberCount: 3,
+      unreadCount: 0,
+      updatedAt: '2026-11-24T10:15:00Z',
+    };
+
+    render(
+      <MemoryRouter>
+        <ChatPanel
+          conversation={groupConv}
+          client={null}
+          status="DEMO"
+          me={ME}
+          demoMembers={GROUP_MEMBERS}
+          demoMessages={[]}
+          onRead={vi.fn()}
+          onBack={vi.fn()}
+          onChooseMode={vi.fn()}
+          onRename={vi.fn(async () => undefined)}
+          onSearchUsers={onSearchUsers}
+        />
+      </MemoryRouter>,
+    );
+
+    const textarea = screen.getByPlaceholderText('Message CSE 3220 Lab Team') as HTMLTextAreaElement;
+
+    // Typing '@' shows ONLY the 2 other active group members (sadia, rahim_2k21), never self or outsider
+    fireEvent.change(textarea, { target: { value: '@', selectionStart: 1 } });
+    const options = await screen.findAllByRole('option');
+    expect(options).toHaveLength(2);
+    expect(screen.getByRole('option', { name: /Sadia Islam/i })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Rahim Ahmed/i })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Outsider Student/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Abir Hossain/i })).not.toBeInTheDocument();
+
+    // Typing an outsider's username shows NO suggestions and never invokes global search
+    fireEvent.change(textarea, { target: { value: '@out', selectionStart: 4 } });
+    await new Promise((resolve) => setTimeout(resolve, 180));
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(onSearchUsers).not.toHaveBeenCalled();
+  });
+
+  it('restricts @mention autocomplete strictly to the DM peer in DIRECT chat and NEVER calls global onSearchUsers', async () => {
+    const onSearchUsers = vi.fn(async () => MOCK_USERS);
+    const directConv: ConversationSummary = {
+      id: 11,
+      type: 'DIRECT',
+      title: null,
+      displayTitle: 'Sadia Islam',
+      peerUserId: 102,
+      memberCount: 2,
+      unreadCount: 0,
+      updatedAt: '2026-11-24T10:15:00Z',
+    };
+
+    render(
+      <MemoryRouter>
+        <ChatPanel
+          conversation={directConv}
+          client={null}
+          status="DEMO"
+          me={ME}
+          demoMembers={DIRECT_MEMBERS}
+          demoMessages={[]}
+          onRead={vi.fn()}
+          onBack={vi.fn()}
+          onChooseMode={vi.fn()}
+          onRename={vi.fn(async () => undefined)}
+          onSearchUsers={onSearchUsers}
+        />
+      </MemoryRouter>,
+    );
+
+    const textarea = screen.getByPlaceholderText('Message Sadia Islam') as HTMLTextAreaElement;
+
+    // Typing '@' in a 1:1 DM suggests ONLY Sadia (never Rahim, Outsider, or self)
+    fireEvent.change(textarea, { target: { value: '@', selectionStart: 1 } });
+    const options = await screen.findAllByRole('option');
+    expect(options).toHaveLength(1);
+    expect(screen.getByRole('option', { name: /Sadia Islam/i })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Rahim Ahmed/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /Outsider Student/i })).not.toBeInTheDocument();
+
+    // Typing '@rahim' (a non-member of this DM) shows NO suggestions and NEVER calls global search
+    fireEvent.change(textarea, { target: { value: '@rahim', selectionStart: 6 } });
+    await new Promise((resolve) => setTimeout(resolve, 180));
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(onSearchUsers).not.toHaveBeenCalled();
+  });
+
+  it('renders @outsider as plain text in GROUP_DM / DIRECT chats while keeping @member as a clickable mention pill', () => {
+    const message: ChatMessage = {
+      id: 55,
+      clientKey: 'msg-55',
+      conversationId: 10,
+      senderId: 102,
+      senderName: 'Sadia Islam',
+      content: 'Hey @outsider and @rahim_2k21, please check @abir too.',
+      idempotencyKey: 'k-55',
+      createdAt: '2026-11-24T10:15:00Z',
+      deleted: false,
+      delivery: 'SENT',
+    };
+
+    render(
+      <MemoryRouter>
+        <ChatMessageItem
+          message={message}
+          isOwn={false}
+          grouped={false}
+          onRetry={vi.fn()}
+          currentUsername="abir"
+          allowedMentionUsernames={new Set(['abir', 'sadia', 'rahim_2k21'])}
+        />
+      </MemoryRouter>,
+    );
+
+    // @outsider is NOT a member -> must render as plain text, NOT a link/mention pill
+    expect(screen.queryByRole('link', { name: '@outsider' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Hey @outsider and/i)).toBeInTheDocument();
+
+    // Actual members (@rahim_2k21 and @abir) render as highlighted clickable mention links
+    const memberMention = screen.getByRole('link', { name: '@rahim_2k21' });
+    expect(memberMention).toHaveAttribute('href', '/users/u/rahim_2k21');
+    expect(memberMention).toHaveAttribute('data-mention', 'rahim_2k21');
+
+    const selfMention = screen.getByRole('link', { name: '@abir' });
+    expect(selfMention).toHaveAttribute('href', '/users/u/abir');
+    expect(selfMention).toHaveAttribute('data-mention-self', 'true');
+  });
+
+  it('highlights @mentions with own-mention styling and links sender and mentions to profile routes in channels', () => {
     const message: ChatMessage = {
       id: 42,
       clientKey: 'msg-42',
