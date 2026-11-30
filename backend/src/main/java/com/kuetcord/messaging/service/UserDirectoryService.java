@@ -1,7 +1,10 @@
 package com.kuetcord.messaging.service;
 
 import com.kuetcord.auth.model.User;
+import com.kuetcord.auth.repository.UserRepository;
 import com.kuetcord.common.exception.BadRequestException;
+import com.kuetcord.common.exception.ResourceNotFoundException;
+import com.kuetcord.messaging.dto.PublicUserProfileDto;
 import com.kuetcord.messaging.dto.UserSearchResultDto;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
@@ -12,8 +15,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * People search for the messaging pickers. Only active, e-mail-verified accounts are returned,
- * because only they can be added to a DM or group; the caller is never in their own results.
+ * People search and public profile lookup for messaging pickers and chat links.
+ * Only active, e-mail-verified accounts are returned by search; the caller is never in their own results.
  * <p>
  * Matching is a case-insensitive prefix on display name, username or roll number, plus a prefix on
  * any word of the display name ("islam" finds "Sadia Islam"). LIKE wildcards in the query are escaped.
@@ -29,6 +32,7 @@ public class UserDirectoryService {
     public static final int MAX_LIMIT = 20;
 
     private final EntityManager entityManager;
+    private final UserRepository userRepository;
 
     public List<UserSearchResultDto> search(Long callerId, String query, Integer limit) {
         String q = query == null ? "" : query.strip();
@@ -61,6 +65,47 @@ public class UserDirectoryService {
                 .map(u -> new UserSearchResultDto(u.getId(), u.getDisplayName(), u.getUsername(),
                         u.getDepartment(), u.getBatch(), u.getAvatarUrl()))
                 .toList();
+    }
+
+    public PublicUserProfileDto getProfileById(Long userId) {
+        User user = userRepository.findById(userId)
+                .filter(User::isActive)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        return toPublicProfile(user);
+    }
+
+    public PublicUserProfileDto getProfileByUsername(String username) {
+        String cleaned = username == null ? "" : username.strip();
+        if (cleaned.startsWith("@")) {
+            cleaned = cleaned.substring(1);
+        }
+        if (cleaned.isEmpty()) {
+            throw new ResourceNotFoundException("User not found");
+        }
+        User user = userRepository.findByUsernameIgnoreCase(cleaned)
+                .filter(User::isActive)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        return toPublicProfile(user);
+    }
+
+    private PublicUserProfileDto toPublicProfile(User u) {
+        List<String> roles = u.getRoles() == null
+                ? List.of()
+                : u.getRoles().stream()
+                        .map(r -> r.getName().name())
+                        .sorted()
+                        .toList();
+        return new PublicUserProfileDto(
+                u.getId(),
+                u.getDisplayName(),
+                u.getUsername(),
+                u.getDepartment(),
+                u.getBatch(),
+                u.getYearTerm(),
+                u.getRollNumber(),
+                u.getBio(),
+                u.getAvatarUrl(),
+                roles);
     }
 
     static String escapeLike(String value) {

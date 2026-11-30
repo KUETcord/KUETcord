@@ -1,9 +1,31 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import { AlertCircle, Check, Loader2, RotateCw } from 'lucide-react';
 import { cn, formatExactDateTime, getInitials } from '../../lib/format';
 import type { ChatMessage } from '../../lib/chat/messageStore';
 
 const timeFormat = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
+const MENTION_TOKEN_RE = /(?<![\w@.])@([A-Za-z0-9._-]{1,50})/g;
+
+interface ProfileLinkProps extends React.AnchorHTMLAttributes<HTMLAnchorElement> {
+  to: string;
+}
+
+function ProfileLink({ to, children, ...rest }: ProfileLinkProps) {
+  const inRouter = useInRouterContext();
+  if (inRouter) {
+    return (
+      <Link to={to} {...rest}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <a href={to} {...rest}>
+      {children}
+    </a>
+  );
+}
 
 interface Props {
   message: ChatMessage;
@@ -11,11 +33,73 @@ interface Props {
   /** Collapse avatar/name when the previous message is from the same sender. */
   grouped: boolean;
   onRetry: (clientKey: string) => void;
+  currentUsername?: string | null;
 }
 
-export const ChatMessageItem = memo(function ChatMessageItem({ message, isOwn, grouped, onRetry }: Props) {
+function renderMessageContent(content: string | null, isOwn: boolean, currentUsername?: string | null): ReactNode {
+  if (!content) return null;
+  const parts: ReactNode[] = [];
+  let lastIndex = 0;
+  const selfLower = currentUsername?.toLowerCase() ?? null;
+
+  for (const match of content.matchAll(MENTION_TOKEN_RE)) {
+    const matchIndex = match.index ?? 0;
+    const rawToken = match[1] ?? '';
+    const cleanedUsername = rawToken.replace(/[.-]+$/, '');
+    if (!cleanedUsername) continue;
+
+    if (matchIndex > lastIndex) {
+      parts.push(content.slice(lastIndex, matchIndex));
+    }
+
+    const trailingPunctuation = rawToken.slice(cleanedUsername.length);
+    const isSelfMention = selfLower != null && cleanedUsername.toLowerCase() === selfLower;
+
+    parts.push(
+      <ProfileLink
+        key={`${matchIndex}-${cleanedUsername}`}
+        to={`/users/u/${encodeURIComponent(cleanedUsername)}`}
+        data-mention={cleanedUsername}
+        data-mention-self={isSelfMention ? 'true' : 'false'}
+        className={cn(
+          'inline rounded px-1 py-0.5 font-semibold transition-colors duration-100',
+          isSelfMention
+            ? isOwn
+              ? 'bg-emerald-950/40 text-emerald-100 ring-1 ring-emerald-200/50 hover:bg-emerald-950/60'
+              : 'bg-emerald-500/25 text-emerald-200 ring-1 ring-emerald-400/40 hover:bg-emerald-500/35'
+            : isOwn
+              ? 'bg-slate-950/25 text-sky-100 hover:bg-slate-950/40'
+              : 'bg-sky-500/20 text-sky-200 hover:bg-sky-500/30',
+        )}
+      >
+        @{cleanedUsername}
+      </ProfileLink>,
+    );
+
+    if (trailingPunctuation) {
+      parts.push(trailingPunctuation);
+    }
+
+    lastIndex = matchIndex + match[0].length;
+  }
+
+  if (lastIndex === 0) return content;
+  if (lastIndex < content.length) {
+    parts.push(content.slice(lastIndex));
+  }
+  return parts;
+}
+
+export const ChatMessageItem = memo(function ChatMessageItem({
+  message,
+  isOwn,
+  grouped,
+  onRetry,
+  currentUsername,
+}: Props) {
   const name = message.senderName ?? 'Unknown student';
   const time = timeFormat.format(new Date(message.createdAt));
+  const profilePath = `/users/${message.senderId}`;
 
   return (
     <div
@@ -26,25 +110,31 @@ export const ChatMessageItem = memo(function ChatMessageItem({ message, isOwn, g
       {grouped ? (
         <div className="w-8 shrink-0" aria-hidden="true" />
       ) : (
-        <div
+        <ProfileLink
+          to={profilePath}
+          aria-label={`View ${name}'s profile`}
           className={cn(
-            'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold',
+            'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold transition-colors duration-100',
             isOwn
-              ? 'border-emerald-500/30 bg-emerald-600/25 text-emerald-300'
-              : 'border-slate-700 bg-slate-800 text-slate-300',
+              ? 'border-emerald-500/30 bg-emerald-600/25 text-emerald-300 hover:bg-emerald-600/35'
+              : 'border-slate-700 bg-slate-800 text-slate-300 hover:border-slate-500 hover:text-white',
           )}
-          aria-hidden="true"
         >
           {getInitials(name)}
-        </div>
+        </ProfileLink>
       )}
 
       <div className={cn('flex min-w-0 max-w-[75%] flex-col', isOwn ? 'items-end' : 'items-start')}>
         {!grouped && (
           <div className={cn('mb-1 flex min-w-0 max-w-full items-baseline gap-2', isOwn && 'flex-row-reverse')}>
-            <span className="truncate text-xs font-semibold text-slate-200" title={name}>
+            <ProfileLink
+              to={profilePath}
+              aria-label={`View ${name}'s profile`}
+              className="truncate text-xs font-semibold text-slate-200 hover:text-emerald-300 hover:underline"
+              title={name}
+            >
               {isOwn ? 'You' : name}
-            </span>
+            </ProfileLink>
             <time
               className="shrink-0 text-[11px] text-slate-500 tabular-nums"
               dateTime={message.createdAt}
@@ -65,7 +155,7 @@ export const ChatMessageItem = memo(function ChatMessageItem({ message, isOwn, g
             message.deleted && 'italic text-slate-400',
           )}
         >
-          {message.deleted ? 'This message was deleted' : message.content}
+          {message.deleted ? 'This message was deleted' : renderMessageContent(message.content, isOwn, currentUsername)}
         </div>
 
         {isOwn && <DeliveryStatus message={message} onRetry={onRetry} />}

@@ -11,6 +11,7 @@ const GROUP_WINDOW_MS = 5 * 60_000;
 interface Props {
   messages: ChatMessage[];
   currentUserId: number | null;
+  currentUsername?: string | null;
   prependedCount: number;
   hasMore: boolean;
   onLoadOlder: () => void;
@@ -29,6 +30,7 @@ interface Props {
 export function VirtualizedChatFeed({
   messages,
   currentUserId,
+  currentUsername,
   prependedCount,
   hasMore,
   onLoadOlder,
@@ -48,10 +50,11 @@ export function VirtualizedChatFeed({
           isOwn={message.senderId === currentUserId}
           grouped={grouped}
           onRetry={onRetry}
+          currentUsername={currentUsername}
         />
       );
     },
-    [messages, currentUserId, prependedCount, onRetry],
+    [messages, currentUserId, currentUsername, prependedCount, onRetry],
   );
 
   if (messages.length === 0) {

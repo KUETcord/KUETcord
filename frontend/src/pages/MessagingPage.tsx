@@ -137,6 +137,17 @@ export function MessagingPage() {
 
   const searchUsers = useCallback((q: string) => (live ? messagingApi.searchUsers(q) : searchDemoDirectory(q)), [live]);
 
+  const searchUsersForMentions = useCallback(
+    (q: string) => {
+      const trimmed = q.trim();
+      if (live) {
+        return trimmed.length >= 2 ? messagingApi.searchUsers(trimmed, 8) : Promise.resolve([]);
+      }
+      return searchDemoDirectory(trimmed);
+    },
+    [live],
+  );
+
   const createGroup = useCallback(
     async (title: string, memberIds: number[]) => {
       if (live) return messagingApi.createGroup(title, memberIds);
@@ -246,7 +257,7 @@ export function MessagingPage() {
               conversation={selected}
               client={client}
               status={live ? status : 'DEMO'}
-              me={{ id: user.id, displayName: user.displayName }}
+              me={{ id: user.id, displayName: user.displayName, username: user.username }}
               demoMembers={fixture?.members[selected.id]}
               demoMessages={fixture?.messages[selected.id]}
               peerStatus={selected.peerUserId != null ? presence[selected.peerUserId] : undefined}
@@ -255,6 +266,7 @@ export function MessagingPage() {
               preference={preferences[selected.id]}
               onChooseMode={(choice) => chooseMode(selected, choice)}
               onRename={(title) => renameConversation(selected.id, title)}
+              onSearchUsers={searchUsersForMentions}
             />
           ) : (
             <div className="flex h-full items-center justify-center p-6 text-sm text-slate-500">
