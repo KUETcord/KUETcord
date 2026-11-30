@@ -135,7 +135,17 @@ export function buildStudySeed(nowMs: number = Date.now()): DemoStudySeed {
     [3, []],
   ]);
 
+  // Ids 7 and 8 are batch-scoped (Phase 7): the CSE 3-2 CR notice is in Karim's "My Batch" feed; the
+  // EEE 3-1 notice only appears under "All Notices". The rest are campus-wide staff notices.
   const announcements: Announcement[] = [
+    { id: 8, organization: 'CSE 3-2 Class Representative', category: 'ACADEMIC', title: 'CSE 3-2: CT-2 seating plan and syllabus',
+      body: 'Roll 1-60 in Room 302, roll 61-120 in Room 304. Syllabus: graph algorithms, lectures 9-14. Bring your ID card.',
+      sourceUrl: null, publishedAt: iso(nowMs - 30 * minute), author: ref(2),
+      authorRole: 'CR', targetDepartment: 'CSE', targetYearTerm: '3-2', targetBatch: null },
+    { id: 7, organization: 'Department of EEE', category: 'ACADEMIC', title: 'EEE 3-1: Power electronics lab viva schedule',
+      body: 'Viva by roll order, 9:00 to 13:00 in Lab 4.',
+      sourceUrl: null, publishedAt: iso(nowMs - 4 * hour), author: ref(10),
+      authorRole: 'STAFF', targetDepartment: 'EEE', targetYearTerm: '3-1', targetBatch: null },
     { id: 6, organization: 'KUET Computer Club', category: 'CLUB', title: 'Intra-KUET Programming Contest: registration open',
       body: 'Teams of three, all departments welcome. The contest runs on the club judge with ICPC rules. Register at the club room or online before Thursday.',
       sourceUrl: 'https://kuet.ac.bd', publishedAt: iso(nowMs - 2 * hour), author: ref(10) },

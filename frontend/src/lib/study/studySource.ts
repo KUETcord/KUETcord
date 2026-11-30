@@ -2,7 +2,7 @@ import { request } from '../api';
 import type { TeamChat } from '../../types/collab';
 import type {
   Announcement,
-  AnnouncementCategory,
+  AnnouncementQuery,
   AnnouncementPage,
   CircleQuery,
   CreateCirclePayload,
@@ -39,7 +39,7 @@ export interface StudySource {
   addRevisionItem(circleId: number, title: string): Promise<RevisionItem>;
   setRevisionItemDone(circleId: number, itemId: number, done: boolean): Promise<RevisionItem>;
 
-  listAnnouncements(query: { category?: AnnouncementCategory; page?: number }): Promise<AnnouncementPage>;
+  listAnnouncements(query: AnnouncementQuery): Promise<AnnouncementPage>;
   publishAnnouncement(payload: PublishAnnouncementPayload): Promise<Announcement>;
 }
 
@@ -78,6 +78,9 @@ export const liveStudySource: StudySource = {
   listAnnouncements(query) {
     const qs = new URLSearchParams();
     if (query.category) qs.set('category', query.category);
+    if (query.department) qs.set('department', query.department);
+    if (query.yearTerm) qs.set('yearTerm', query.yearTerm);
+    if (query.batch) qs.set('batch', query.batch);
     qs.set('page', String(query.page ?? 0));
     qs.set('size', '10');
     return request<AnnouncementPage>(`/announcements?${qs.toString()}`);

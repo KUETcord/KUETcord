@@ -127,7 +127,8 @@ KUETcord implements both System-Level Authorities and Discord-Style Contextual R
 | **Notification Center** | Member B | Persistent inbox, unread counts, Notify/Mute preferences (**Strategy Pattern**), transactional outbox worker (`SKIP LOCKED`). |
 | **Contest & Challenge Board** | Member C | Hackathons, robotics, coding contests (strictly separated from CT Hub), bookmarking, ranking (**Strategy Pattern**). UI: `/opportunities` board (search, category chips, ranking toggle, optimistic bookmarks) and `/opportunities/:id` detail with "Start Project Playground". |
 | **Project Playgrounds** | Member C | Workspaces, team roles, Kanban board (`TODO` $\rightarrow$ `DONE`) with **`@Version` Optimistic Concurrency**, milestones, decision logs. UI: `/playgrounds` and `/playgrounds/:id` with a drag-and-drop `@dnd-kit` board, 409 "Load Latest Changes" banner, milestone timeline and decision-log accordion. |
-| **Study Circles & Pulse** | Member C | Peer study sessions with UTC timestamps, shared revision checklist, vetted resources, Pomodoro timer widget, university notices. UI: `/study-circles` hub (upcoming-session calendar cards, join, CT Hub `?courseId=` deep link), `/study-circles/:id` (sessions, checklist, resources, Pomodoro) and the `/campus-pulse` feed (Club / Seminar / Department / Career). |
+| **Study Circles & Pulse** | Member C | Peer study sessions with UTC timestamps, shared revision checklist, vetted resources, Pomodoro timer widget, university notices. UI: `/study-circles` hub (upcoming-session calendar cards, join, CT Hub `?courseId=` deep link), `/study-circles/:id` (sessions, checklist, resources, Pomodoro) and the `/campus-pulse` feed (Club / Seminar / Department / Career) with a **My Batch** Year-Term filter and CR batch notices. |
+| **Academic Project Hub** | Member C | Sessional and course projects with the CT Hub approval lifecycle (CR or teacher proposes, assigned teacher approves, `@Version` 409-guarded reschedule / cancel / links), cross-department targeting (`target_department` + `target_year_term`), CR own-department rule, outbox notifications and `PROJECT` items on the Academic Calendar. UI: `/course-projects` with My Batch / All Terms, Cross-Dept badges, Submit Project / Submitted List pills and Open Kanban Playground. |
 
 ---
 
@@ -342,9 +343,18 @@ Endpoint: `/ws` (SockJS) or `/ws/websocket` (native WebSocket). Origins follow `
 - `PATCH /api/v1/study-circles/{id}/revision-items/{itemId}` — `{"done": true}` ticks a topic (records `completedBy` / `completedAt`; ticking again keeps the first tick), `false` unticks it. Members only; an item from another circle is `404`
 
 ### Campus Pulse (Member C)
-- `GET /api/v1/announcements` — Feed, newest first. Params: `category` (`SEMINAR`, `CLUB`, `ACADEMIC`, `CAREER`), `organization` (case-insensitive), `page`, `size` (max 50)
+- `GET /api/v1/announcements` — Feed, newest first. Params: `category` (`SEMINAR`, `CLUB`, `ACADEMIC`, `CAREER`), `organization` (case-insensitive), `department`, `yearTerm`, `batch` (My Batch scope: that batch's notices plus department-wide and campus-wide ones), `page`, `size` (max 50). Each notice carries `authorRole` (`STAFF` / `CR`) and its `targetDepartment` / `targetYearTerm` / `targetBatch` (null = everyone)
 - `GET /api/v1/announcements/{id}` — One notice
-- `POST /api/v1/announcements` — Publish (`organization`, `category`, `title`, `body`, `sourceUrl`); `ROLE_TEACHER` / `ROLE_MODERATOR` / `ROLE_ADMIN` only, students get `403`
+- `POST /api/v1/announcements` — Publish (`organization`, `category`, `title`, `body`, `sourceUrl`, optional `targetYearTerm`, `targetDepartment`, `targetBatch`). `ROLE_CR` / `ROLE_TEACHER` / `ROLE_MODERATOR` / `ROLE_ADMIN`; students get `403`. A CR posts batch notices only: own department (`403` otherwise) and a Year-Term (`400` without)
+
+### Academic Project Hub (Member C)
+- `GET /api/v1/course-projects` — Projects in due order. Params: `department`, `yearTerm`, `batch` (matched on the batch the project targets, never the course's department, so CSE 1-1 sees its EEE 1108 project), `courseId`, `status`, `teacherId`, `from`, `to`
+- `GET /api/v1/course-projects/{id}` — Project with its audit history and linked playground title
+- `POST /api/v1/course-projects` — Propose (`courseOfferingId`, `teacherId`, `title`, `dueAt`, `demoRoom`, team size, links, `targetDepartment` / `targetYearTerm` / `targetBatch`, `linkedPlaygroundId`). `ROLE_CR` / `ROLE_TEACHER` / `ROLE_MODERATOR` / `ROLE_ADMIN`; a CR may only target their own department (`403`)
+- `POST /api/v1/course-projects/{id}/verify` — Approve (assigned teacher, moderator or admin); `{expectedVersion, note}`
+- `POST /api/v1/course-projects/{id}/reschedule` / `/cancel` — `{newDueAt, reason, demoRoom, expectedVersion}` / `{reason, expectedVersion}`; CR of the target department, assigned teacher, moderator or admin
+- `PATCH /api/v1/course-projects/{id}/links` — `submissionLink`, `submittedListLink` (`""` clears), `linkedPlaygroundId` (a playground you are LEAD / CONTRIBUTOR of) or `unlinkPlayground`; `expectedVersion` required
+- Stale `expectedVersion` or an illegal transition (approving twice, touching a cancelled project) is `409`. Lifecycle changes write `PROJECT_*` outbox events; deadlines appear on `GET /api/v1/calendar/events?types=PROJECT`
 
 ---
 

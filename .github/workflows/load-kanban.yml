@@ -12,6 +12,7 @@ on:
       - 'tests/load/k6_kanban_tasks.js'
       - 'tests/smoke/**'
       - 'backend/src/main/java/com/kuetcord/teamchat/**'
+      - 'backend/src/main/java/com/kuetcord/projecthub/**'
       - '.github/workflows/load-kanban.yml'
 
 permissions:

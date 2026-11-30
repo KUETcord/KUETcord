@@ -36,9 +36,13 @@ public class AnnouncementController {
     public ResponseEntity<ApiResponse<AnnouncementPageDto>> feed(
             @RequestParam(required = false) AnnouncementCategory category,
             @RequestParam(required = false) String organization,
+            @RequestParam(required = false) String department,
+            @RequestParam(required = false) String yearTerm,
+            @RequestParam(required = false) String batch,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(ApiResponse.ok(announcementService.feed(category, organization, page, size)));
+        return ResponseEntity.ok(ApiResponse.ok(
+                announcementService.feed(category, organization, department, yearTerm, batch, page, size)));
     }
 
     @GetMapping("/{id}")
@@ -47,7 +51,7 @@ public class AnnouncementController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('TEACHER','MODERATOR','ADMIN')")
+    @PreAuthorize("hasAnyRole('CR','TEACHER','MODERATOR','ADMIN')")
     public ResponseEntity<ApiResponse<AnnouncementDto>> publish(
             @AuthenticationPrincipal AuthenticatedUser principal,
             @Valid @RequestBody CreateAnnouncementRequest request) {

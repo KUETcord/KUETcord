@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { RevisionChecklist } from '../components/study/RevisionChecklist';
 import { SessionCard } from '../components/study/SessionCard';
+import { AuthProvider } from '../context/AuthContext';
 import type { StudySource } from '../lib/study/studySource';
 import { CampusPulsePage } from './CampusPulsePage';
 
@@ -22,6 +23,7 @@ const { LONG_BODY, handle } = vi.hoisted(() => {
       demo: true,
       viewerId: 2,
       canPublish: false,
+      crOnly: false,
     },
   };
 });
@@ -30,7 +32,7 @@ vi.mock('../hooks/useStudySource', () => ({ useStudySource: () => handle }));
 
 describe('Member C Week 5 break-ui checks (DESIGN_GUIDELINES section 6)', () => {
   it('a 700-character announcement is clamped to three lines with an accessible Read more toggle', async () => {
-    render(<MemoryRouter><CampusPulsePage /></MemoryRouter>);
+    render(<AuthProvider><MemoryRouter><CampusPulsePage /></MemoryRouter></AuthProvider>);
     const body = await screen.findByText(LONG_BODY.trim());
     expect(body).toHaveClass('line-clamp-3', 'break-words');
     expect(screen.getByText(/Department of Computer Science and Engineering, Khulna/)).toHaveClass('truncate');

@@ -31,7 +31,11 @@ const nextId = (rows: { id: number }[]) => rows.reduce((max, row) => Math.max(ma
  * circles are open to browse, sessions, resources and the checklist are members-only (403), joining is
  * idempotent, sessions must be in the future and 15 to 480 minutes long, and resource links must be http(s).
  */
-export function createDemoStudySource(viewer: UserRef, roles: string[] = []): StudySource {
+export function createDemoStudySource(
+  viewer: UserRef,
+  roles: string[] = [],
+  profile: { department?: string | null } = {},
+): StudySource {
   const db = store();
 
   const requireCircle = (id: number): DemoCircle => {
@@ -221,8 +225,13 @@ export function createDemoStudySource(viewer: UserRef, roles: string[] = []): St
     async listAnnouncements(query) {
       const size = 10;
       const page = query.page ?? 0;
+      const dept = query.department?.trim().toUpperCase();
+      // Same scope rule as the server: each target is unset (everyone) or equal to the reader's.
       const matching = db.announcements
         .filter((a) => !query.category || a.category === query.category)
+        .filter((a) => !dept || !a.targetDepartment || a.targetDepartment === dept)
+        .filter((a) => !query.yearTerm || !a.targetYearTerm || a.targetYearTerm === query.yearTerm)
+        .filter((a) => !query.batch || !a.targetBatch || a.targetBatch.toLowerCase() === query.batch.toLowerCase())
         .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt) || b.id - a.id);
       return clone({
         items: matching.slice(page * size, page * size + size),
@@ -234,7 +243,9 @@ export function createDemoStudySource(viewer: UserRef, roles: string[] = []): St
     },
 
     async publishAnnouncement(payload) {
-      if (!roles.some((r) => ['ROLE_TEACHER', 'ROLE_MODERATOR', 'ROLE_ADMIN'].includes(r))) {
+      const staff = roles.some((r) => ['ROLE_TEACHER', 'ROLE_MODERATOR', 'ROLE_ADMIN'].includes(r));
+      const crOnly = !staff && roles.includes('ROLE_CR');
+      if (!staff && !crOnly) {
         throw new ApiError(403, 'Access denied');
       }
       if (!payload.title.trim() || !payload.body.trim() || !payload.organization.trim()) {
@@ -243,7 +254,23 @@ export function createDemoStudySource(viewer: UserRef, roles: string[] = []): St
       if (payload.sourceUrl?.trim() && !URL_PATTERN.test(payload.sourceUrl.trim())) {
         throw new ApiError(400, 'Source URL must be a valid http(s) link');
       }
+      let targetDepartment = payload.targetDepartment?.trim().toUpperCase() || null;
+      const targetYearTerm = payload.targetYearTerm?.trim() || null;
+      if (crOnly) {
+        const own = (profile.department ?? '').toUpperCase();
+        targetDepartment = targetDepartment ?? own;
+        if (!own || targetDepartment !== own) {
+          throw new ApiError(403, `CRs can only post notices for their own department (${own || 'unknown'})`);
+        }
+        if (!targetYearTerm) {
+          throw new ApiError(400, 'A CR notice must name the Year-Term it is for (1-1 .. 4-2)');
+        }
+      }
       const created = {
+        authorRole: (crOnly ? 'CR' : 'STAFF') as 'CR' | 'STAFF',
+        targetDepartment,
+        targetYearTerm,
+        targetBatch: payload.targetBatch?.trim() || null,
         id: nextId(db.announcements),
         organization: payload.organization.trim(),
         category: payload.category,

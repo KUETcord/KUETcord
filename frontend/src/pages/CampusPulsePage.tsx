@@ -1,9 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { ExternalLink, Loader2, Megaphone, Send } from 'lucide-react';
+import { BadgeCheck, ExternalLink, GraduationCap, Loader2, Megaphone, Send, Users } from 'lucide-react';
 import { toast } from 'sonner';
+import { useAuth } from '../context/AuthContext';
 import { errorMessage } from '../hooks/useCollabSource';
 import { useStudySource } from '../hooks/useStudySource';
 import { cn, formatExactDateTime, formatSmartTimestamp, pluralize } from '../lib/format';
+import { KUET_DEPARTMENTS, YEAR_TERM_OPTIONS } from '../lib/yearTerm';
 import { ANNOUNCEMENT_CATEGORIES, type Announcement, type AnnouncementCategory } from '../types/study';
 
 /** ACADEMIC is what departments publish, so the feed calls it "Department". */
@@ -21,16 +23,35 @@ const CATEGORY_STYLES: Record<AnnouncementCategory, string> = {
   CAREER: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
 };
 
+const inputClass =
+  'min-w-0 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500/50 focus:outline-none';
+
+/** "CSE · 3-2", "All Year-Terms" ... ; null when the notice is campus-wide. */
+export function audienceLabel(item: Pick<Announcement, 'targetDepartment' | 'targetYearTerm' | 'targetBatch'>): string | null {
+  const parts = [item.targetDepartment, item.targetYearTerm, item.targetBatch].filter(Boolean);
+  return parts.length === 0 ? null : parts.join(' · ');
+}
+
 function AnnouncementCard({ item }: { item: Announcement }) {
   const [expanded, setExpanded] = useState(false);
   const long = item.body.length > 220;
   const bodyId = `announcement-body-${item.id}`;
+  const audience = audienceLabel(item);
+  const isCr = item.authorRole === 'CR';
   return (
     <article className="rounded-xl border border-slate-800 bg-slate-900/60 p-4" aria-labelledby={`announcement-${item.id}`}>
       <div className="flex flex-wrap items-center gap-2 text-[11px]">
         <span className={cn('rounded-full border px-2 py-0.5 font-medium', CATEGORY_STYLES[item.category])}>
           {ANNOUNCEMENT_LABELS[item.category]}
         </span>
+        <span
+          className={cn('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium',
+            isCr ? 'border-orange-500/40 bg-orange-500/10 text-orange-200' : 'border-slate-700 text-slate-300')}
+        >
+          {isCr ? <Users className="h-3 w-3" aria-hidden="true" /> : <BadgeCheck className="h-3 w-3" aria-hidden="true" />}
+          {isCr ? 'CR Notice' : 'Official / Staff'}
+        </span>
+        <span className="rounded-full bg-slate-800 px-2 py-0.5 text-slate-300 tabular-nums">{audience ?? 'Everyone'}</span>
         <span className="min-w-0 truncate text-slate-300">{item.organization}</span>
         <span className="text-slate-600">·</span>
         <time dateTime={item.publishedAt} title={formatExactDateTime(item.publishedAt)} className="text-slate-500 tabular-nums">
@@ -63,24 +84,45 @@ function AnnouncementCard({ item }: { item: Announcement }) {
   );
 }
 
+/**
+ * Notice composer for CRs, teachers, moderators and admins. Staff may target a Year-Term, department and
+ * batch, or leave them blank for everyone. A CR's notice is for their own department (locked) and must name
+ * a Year-Term, matching the server's CR own-department rule.
+ */
 function Composer({ onPublished }: { onPublished: (item: Announcement) => void }) {
-  const { source } = useStudySource();
+  const { user } = useAuth();
+  const { source, crOnly } = useStudySource();
+  const ownDepartment = (user?.department ?? '').toUpperCase();
   const [organization, setOrganization] = useState('');
   const [category, setCategory] = useState<AnnouncementCategory>('ACADEMIC');
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  const [yearTerm, setYearTerm] = useState(crOnly ? user?.yearTerm ?? '' : '');
+  const [department, setDepartment] = useState(crOnly ? ownDepartment : '');
+  const [batch, setBatch] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const missingCrScope = crOnly && !yearTerm;
+  const ready = organization.trim() && title.trim() && body.trim() && !missingCrScope;
 
   const publish = async (event: FormEvent) => {
     event.preventDefault();
-    if (!organization.trim() || !title.trim() || !body.trim()) return;
+    if (!ready) return;
     setSaving(true);
     try {
-      const created = await source.publishAnnouncement({ organization, category, title, body });
+      const created = await source.publishAnnouncement({
+        organization,
+        category,
+        title,
+        body,
+        targetYearTerm: yearTerm || undefined,
+        targetDepartment: (crOnly ? ownDepartment : department) || undefined,
+        targetBatch: batch.trim() || undefined,
+      });
       onPublished(created);
       setTitle('');
       setBody('');
-      toast.success('Announcement published');
+      toast.success(crOnly ? 'CR notice published to your batch' : 'Announcement published');
     } catch (err) {
       toast.error(errorMessage(err, 'Could not publish the announcement'));
     } finally {
@@ -94,9 +136,9 @@ function Composer({ onPublished }: { onPublished: (item: Announcement) => void }
         value={organization}
         onChange={(e) => setOrganization(e.target.value)}
         maxLength={100}
-        placeholder="Organization, e.g. Department of CSE"
+        placeholder={crOnly ? 'e.g. CSE 3-2 Class Representative' : 'Organization, e.g. Department of CSE'}
         aria-label="Organization"
-        className="min-w-0 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500/50 focus:outline-none"
+        className={inputClass}
       />
       <select
         aria-label="Category"
@@ -112,7 +154,7 @@ function Composer({ onPublished }: { onPublished: (item: Announcement) => void }
         maxLength={200}
         placeholder="Title"
         aria-label="Announcement title"
-        className="min-w-0 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500/50 focus:outline-none sm:col-span-2"
+        className={cn(inputClass, 'sm:col-span-2')}
       />
       <textarea
         value={body}
@@ -121,23 +163,58 @@ function Composer({ onPublished }: { onPublished: (item: Announcement) => void }
         rows={3}
         placeholder="What should students know?"
         aria-label="Announcement body"
-        className="min-w-0 resize-y rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500/50 focus:outline-none sm:col-span-2"
+        className={cn(inputClass, 'resize-y sm:col-span-2')}
       />
-      <button
-        type="submit"
-        disabled={saving || !organization.trim() || !title.trim() || !body.trim()}
-        className="inline-flex min-w-[7rem] items-center justify-center gap-1.5 justify-self-end rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50 sm:col-span-2"
-      >
-        {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Send className="h-3.5 w-3.5" aria-hidden="true" />}
-        Publish
-      </button>
+      <fieldset className="flex flex-wrap items-center gap-2 sm:col-span-2">
+        <legend className="sr-only">Audience</legend>
+        <span className="text-xs text-slate-500">For</span>
+        <select aria-label="Target Year-Term" value={yearTerm} onChange={(e) => setYearTerm(e.target.value)} className="rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-slate-200">
+          {!crOnly && <option value="">All Year-Terms</option>}
+          {crOnly && !yearTerm && <option value="">Choose a Year-Term</option>}
+          {YEAR_TERM_OPTIONS.map((o) => <option key={o.code} value={o.code}>{o.shortLabel}</option>)}
+        </select>
+        <select
+          aria-label="Target department"
+          value={crOnly ? ownDepartment : department}
+          disabled={crOnly}
+          title={crOnly ? 'CRs post for their own department' : undefined}
+          onChange={(e) => setDepartment(e.target.value)}
+          className="rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-slate-200 disabled:opacity-70"
+        >
+          {!crOnly && <option value="">All Departments</option>}
+          {(crOnly ? [ownDepartment] : KUET_DEPARTMENTS).map((d) => <option key={d} value={d}>{d}</option>)}
+        </select>
+        <input
+          aria-label="Target batch"
+          value={batch}
+          maxLength={20}
+          onChange={(e) => setBatch(e.target.value)}
+          placeholder="Batch (optional, e.g. 2k22)"
+          className="w-44 rounded-lg border border-slate-800 bg-slate-950 px-2 py-1.5 text-xs text-slate-100 placeholder:text-slate-500"
+        />
+        <button
+          type="submit"
+          disabled={saving || !ready}
+          className="ml-auto inline-flex min-w-[7rem] items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-500 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Send className="h-3.5 w-3.5" aria-hidden="true" />}
+          {crOnly ? 'Post CR notice' : 'Publish'}
+        </button>
+      </fieldset>
     </form>
   );
 }
 
-/** Campus Pulse: club, seminar, department and career announcements, newest first, filterable by category. */
+/**
+ * Campus Pulse: club, seminar, department and career notices, newest first. "My Batch" (the reader's
+ * Year-Term and department, plus department-wide and campus-wide notices) is on by default for students
+ * with a Year-Term; "All Notices" shows everything.
+ */
 export function CampusPulsePage() {
+  const { user } = useAuth();
   const { source, canPublish } = useStudySource();
+  const hasBatch = Boolean(user?.yearTerm);
+  const [myBatch, setMyBatch] = useState(hasBatch);
   const [category, setCategory] = useState<AnnouncementCategory | null>(null);
   const [items, setItems] = useState<Announcement[] | null>(null);
   const [page, setPage] = useState(0);
@@ -146,9 +223,17 @@ export function CampusPulsePage() {
   const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
+    setMyBatch(Boolean(user?.yearTerm));
+  }, [user?.id, user?.yearTerm]);
+
+  const scopeDepartment = myBatch && user?.yearTerm ? user.department ?? undefined : undefined;
+  const scopeYearTerm = myBatch && user?.yearTerm ? user.yearTerm : undefined;
+  const scope = { department: scopeDepartment, yearTerm: scopeYearTerm };
+
+  useEffect(() => {
     let cancelled = false;
     setItems(null);
-    source.listAnnouncements({ category: category ?? undefined, page: 0 })
+    source.listAnnouncements({ category: category ?? undefined, page: 0, department: scopeDepartment, yearTerm: scopeYearTerm })
       .then((result) => {
         if (cancelled) return;
         setItems(result.items);
@@ -162,12 +247,12 @@ export function CampusPulsePage() {
         toast.error(errorMessage(err, 'Could not load Campus Pulse'));
       });
     return () => { cancelled = true; };
-  }, [source, category]);
+  }, [source, category, scopeDepartment, scopeYearTerm]);
 
   const loadMore = async () => {
     setLoadingMore(true);
     try {
-      const result = await source.listAnnouncements({ category: category ?? undefined, page: page + 1 });
+      const result = await source.listAnnouncements({ category: category ?? undefined, page: page + 1, ...scope });
       setItems((prev) => [...(prev ?? []), ...result.items.filter((n) => !(prev ?? []).some((p) => p.id === n.id))]);
       setPage(result.page);
       setTotalPages(result.totalPages);
@@ -196,8 +281,32 @@ export function CampusPulsePage() {
         <h2 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-white">
           <Megaphone className="h-6 w-6 text-emerald-300" aria-hidden="true" /> Campus Pulse
         </h2>
-        <p className="mt-1 max-w-[65ch] text-sm text-slate-400">Announcements from clubs, seminars, departments and the career cell.</p>
+        <p className="mt-1 max-w-[65ch] text-sm text-slate-400">Announcements from clubs, seminars, departments, the career cell and your CRs.</p>
       </div>
+
+      {hasBatch && user?.yearTerm && (
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Whose notices">
+          <button
+            type="button"
+            aria-pressed={myBatch}
+            onClick={() => setMyBatch(true)}
+            className={cn('inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium active:scale-[0.97]',
+              myBatch ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200' : 'border-slate-800 text-slate-400 hover:text-slate-200')}
+          >
+            <GraduationCap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="tabular-nums">My Batch ({user.yearTerm}{user.department ? ` · ${user.department}` : ''})</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={!myBatch}
+            onClick={() => setMyBatch(false)}
+            className={cn('rounded-full border px-3 py-1 text-xs font-medium active:scale-[0.97]',
+              !myBatch ? 'border-sky-500/50 bg-sky-500/15 text-sky-200' : 'border-slate-800 text-slate-400 hover:text-slate-200')}
+          >
+            All Notices
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by category">
         {chips.map((chip) => (
@@ -216,7 +325,7 @@ export function CampusPulsePage() {
         ))}
       </div>
 
-      {canPublish && <Composer onPublished={published} />}
+      {canPublish && <Composer key={user?.id ?? 0} onPublished={published} />}
 
       {items === null ? (
         <Loader2 className="h-4 w-4 animate-spin text-slate-400" aria-label="Loading announcements" />
