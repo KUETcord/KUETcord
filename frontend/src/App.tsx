@@ -16,6 +16,7 @@ import { OpportunityDetailPage } from './pages/OpportunityDetailPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { PlaygroundsPage } from './pages/PlaygroundsPage';
 import { PlaygroundWorkspacePage } from './pages/PlaygroundWorkspacePage';
+import { ProjectHubPage } from './pages/ProjectHubPage';
 import { StudyCircleDetailPage } from './pages/StudyCircleDetailPage';
 import { StudyCirclesPage } from './pages/StudyCirclesPage';
 import { TermHubPage } from './pages/TermHubPage';
@@ -50,16 +51,7 @@ export function AppRoutes() {
             />
           }
         />
-        <Route
-          path="/course-projects"
-          element={
-            <ModuleSlotPage
-              title="Project Hub"
-              owner="Member C"
-              description="Academic sessional & course projects with Year–Term filtering, teacher approval, optional submission links, submitted-list links, and Playground Kanban linking mount into this route."
-            />
-          }
-        />
+        <Route path="/course-projects" element={<ProjectHubPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="/admin" element={<AdminConsolePage />} />
         <Route path="/auth" element={<AuthPage />} />
