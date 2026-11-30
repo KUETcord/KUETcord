@@ -6,6 +6,10 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+/**
+ * Publish a notice. Targets are optional for staff (blank = everyone). A CR's notice is batch-scoped:
+ * {@code targetYearTerm} is required and {@code targetDepartment} must be the CR's own (it defaults to it).
+ */
 public record CreateAnnouncementRequest(
         @NotBlank(message = "Organization is required")
         @Size(max = 100, message = "Organization must be at most 100 characters")
@@ -24,6 +28,15 @@ public record CreateAnnouncementRequest(
 
         @Size(max = 500, message = "Source URL must be at most 500 characters")
         @Pattern(regexp = "^https?://[^\\s/$.?#][^\\s]*$", message = "Source URL must be a valid http(s) link")
-        String sourceUrl
+        String sourceUrl,
+
+        @Size(max = 10, message = "yearTerm must be one of 1-1 .. 4-2")
+        String targetYearTerm,
+
+        @Size(max = 50, message = "Department must be at most 50 characters")
+        String targetDepartment,
+
+        @Size(max = 20, message = "Batch must be at most 20 characters")
+        String targetBatch
 ) {
 }

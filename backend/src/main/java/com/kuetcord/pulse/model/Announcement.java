@@ -55,6 +55,24 @@ public class Announcement {
     @Column(name = "author_id", nullable = false, updatable = false)
     private Long authorId;
 
+    /** STAFF (teacher, moderator, admin) or CR. A CR notice is always scoped to one department and Year-Term. */
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "author_role", nullable = false, length = 30, updatable = false)
+    private AnnouncementAuthorRole authorRole = AnnouncementAuthorRole.STAFF;
+
+    /** Null = every department. */
+    @Column(name = "target_department", length = 50, updatable = false)
+    private String targetDepartment;
+
+    /** Null = every Year-Term ({@code 1-1} .. {@code 4-2}). */
+    @Column(name = "target_year_term", length = 10, updatable = false)
+    private String targetYearTerm;
+
+    /** Null = every batch. */
+    @Column(name = "target_batch", length = 20, updatable = false)
+    private String targetBatch;
+
     @PrePersist
     protected void onCreate() {
         if (publishedAt == null) {
