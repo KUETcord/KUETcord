@@ -129,6 +129,7 @@ KUETcord implements both System-Level Authorities and Discord-Style Contextual R
 | **Project Playgrounds** | Member C | Workspaces, team roles, Kanban board (`TODO` $\rightarrow$ `DONE`) with **`@Version` Optimistic Concurrency**, milestones, decision logs. UI: `/playgrounds` and `/playgrounds/:id` with a drag-and-drop `@dnd-kit` board, 409 "Load Latest Changes" banner, milestone timeline and decision-log accordion. |
 | **Study Circles & Pulse** | Member C | Peer study sessions with UTC timestamps, shared revision checklist, vetted resources, Pomodoro timer widget, university notices. UI: `/study-circles` hub (upcoming-session calendar cards, join, CT Hub `?courseId=` deep link), `/study-circles/:id` (sessions, checklist, resources, Pomodoro) and the `/campus-pulse` feed (Club / Seminar / Department / Career) with a **My Batch** Year-Term filter and CR batch notices. |
 | **Academic Project Hub** | Member C | Sessional and course projects with the CT Hub approval lifecycle (CR or teacher proposes, assigned teacher approves, `@Version` 409-guarded reschedule / cancel / links), cross-department targeting (`target_department` + `target_year_term`), CR own-department rule, outbox notifications and `PROJECT` items on the Academic Calendar. UI: `/course-projects` with My Batch / All Terms, Cross-Dept badges, Submit Project / Submitted List pills and Open Kanban Playground. |
+| **Assignment & Presentation Hubs** | Member B | One `coursework_items` table (V17, `work_type` `ASSIGNMENT` / `PRESENTATION`) with the CT Hub approval lifecycle (CR or teacher proposes, assigned teacher approves, `@Version` 409-guarded reschedule / cancel / links), cross-department targeting (`target_department` + `target_year_term`), CR own-department rule, `COURSEWORK_*` outbox notifications in the bell, and `ASSIGNMENT` / `PRESENTATION` items on the Academic Calendar. UI: `/assignments` and `/presentations` (shared `CourseworkHubView`) with My Batch / All Terms, Cross-Dept badges, Submit Work / Submit Slides / Submitted List pills and an Edit Links modal. |
 
 ---
 
@@ -355,6 +356,15 @@ Endpoint: `/ws` (SockJS) or `/ws/websocket` (native WebSocket). Origins follow `
 - `POST /api/v1/course-projects/{id}/reschedule` / `/cancel` — `{newDueAt, reason, demoRoom, expectedVersion}` / `{reason, expectedVersion}`; CR of the target department, assigned teacher, moderator or admin
 - `PATCH /api/v1/course-projects/{id}/links` — `submissionLink`, `submittedListLink` (`""` clears), `linkedPlaygroundId` (a playground you are LEAD / CONTRIBUTOR of) or `unlinkPlayground`; `expectedVersion` required
 - Stale `expectedVersion` or an illegal transition (approving twice, touching a cancelled project) is `409`. Lifecycle changes write `PROJECT_*` outbox events; deadlines appear on `GET /api/v1/calendar/events?types=PROJECT`
+
+### Assignment Hub & Presentation Hub (Member B)
+- `GET /api/v1/coursework?type=ASSIGNMENT|PRESENTATION` — Items in due order. Params: `department`, `yearTerm`, `batch` (matched on the batch the item targets, never the course's department, so CSE 1-1 sees its EEE 1107 assignment and EEE does not), `courseId`, `status`, `teacherId`, `from`, `to` ✅
+- `GET /api/v1/coursework/{id}` — Item with its audit history ✅
+- `POST /api/v1/coursework` — Propose (`workType`, `courseOfferingId`, `teacherId`, `title`, `dueAt`, `locationOrRoom`, `submissionLink`, `submittedListLink`, `targetDepartment` / `targetYearTerm` / `targetBatch`). `ROLE_CR` / `ROLE_TEACHER` / `ROLE_MODERATOR` / `ROLE_ADMIN`; a CR may pick any department's course but only target their own (`403`) ✅
+- `POST /api/v1/coursework/{id}/verify` — Approve (assigned teacher, moderator or admin); `{expectedVersion, note}` ✅
+- `POST /api/v1/coursework/{id}/reschedule` / `/cancel` — `{newDueAt, reason, locationOrRoom, expectedVersion}` / `{reason, expectedVersion}`; CR of the target department, assigned teacher, moderator or admin. A CR rescheduling notifies the assigned teacher ✅
+- `PATCH /api/v1/coursework/{id}/links` — `submissionLink`, `submittedListLink` (`""` clears; only `http(s)://`, also enforced by DB CHECKs); `expectedVersion` required ✅
+- Stale `expectedVersion` or an illegal transition is `409`. Lifecycle changes write `COURSEWORK_*` outbox events (bell entries open `/assignments?focus=` or `/presentations?focus=`); deadlines appear on `GET /api/v1/calendar/events?types=ASSIGNMENT,PRESENTATION` ✅
 
 ---
 
