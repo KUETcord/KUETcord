@@ -12,6 +12,7 @@
 > **Observability Stack (Bonus 10m):** Spring Boot Actuator + Prometheus (`:9090`) + Grafana (`:3000`)  
 > **Branch Strategy:** GitFlow: `main` (protected), `develop`, and `feature/*` (No direct push to `main`)  
 > **Design Standards:** [DESIGN_GUIDELINES.md](./DESIGN_GUIDELINES.md) (Derived from Emil Kowalski's `skills-main`)
+> **Design Patterns (Member B):** [DESIGN_PATTERNS_MEMBER_B.md](./DESIGN_PATTERNS_MEMBER_B.md) — Notify/Mute Strategy, outbox with `SKIP LOCKED` leases, and the messaging reliability report (heartbeats, idempotency, catch-up)
 > **Design Patterns (Member C):** [DESIGN_PATTERNS_MEMBER_C.md](./DESIGN_PATTERNS_MEMBER_C.md) — Strategy ranking and optimistic Kanban concurrency
 
 ---
