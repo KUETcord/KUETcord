@@ -3,7 +3,8 @@
 #
 # Walks the demo's Journey B over plain HTTP against a running backend and fails on the first broken step:
 # health -> sign in -> contest board -> playground -> Kanban card -> stale write 409 -> versioned move ->
-# team chat (created once, then reused) -> chat history -> study circle chat -> Campus Pulse -> inbox.
+# team chat (created once, then reused) -> chat history -> study circle chat -> Campus Pulse -> inbox,
+# plus Phase 7: batch-scoped Pulse and Project Hub reads, the propose role gate, and calendar PROJECT items.
 #
 # Usage:
 #   SMOKE_EMAIL=... SMOKE_PASSWORD=... tests/smoke/collab_smoke.sh http://localhost:8080
@@ -88,6 +89,19 @@ expect 201 "study circle chat created"
 
 call GET "/announcements?size=5"
 expect 200 "Campus Pulse feed"
+
+# Phase 7: batch-scoped reads, and the role gate on proposing a course project (the smoke user is a student).
+call GET "/announcements?department=CSE&yearTerm=3-1&size=5"
+expect 200 "Campus Pulse My Batch scope (CSE 3-1)"
+
+call GET "/course-projects?department=CSE&yearTerm=3-1"
+expect 200 "Project Hub batch listing"
+
+call POST /course-projects '{"courseOfferingId": 1, "teacherId": 1, "title": "Smoke", "dueAt": "2099-01-01T00:00:00Z"}'
+expect 403 "students cannot propose course projects"
+
+call GET "/calendar/events?types=PROJECT&department=CSE&yearTerm=3-1"
+expect 200 "Academic Calendar PROJECT items"
 
 call GET /notifications
 expect 200 "notification inbox"
