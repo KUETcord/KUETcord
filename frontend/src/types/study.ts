@@ -103,6 +103,23 @@ export interface Announcement {
   sourceUrl: string | null;
   publishedAt: string;
   author: UserRef | null;
+  /** "Official / Staff" or "CR Notice" badge. Absent on rows from before Phase 7. */
+  authorRole?: AnnouncementAuthorRole;
+  /** null = everyone (all departments / Year-Terms / batches). */
+  targetDepartment?: string | null;
+  targetYearTerm?: string | null;
+  targetBatch?: string | null;
+}
+
+export type AnnouncementAuthorRole = 'STAFF' | 'CR';
+
+export interface AnnouncementQuery {
+  category?: AnnouncementCategory;
+  page?: number;
+  /** "My Batch" scope: notices for this batch plus department-wide and campus-wide ones. */
+  department?: string;
+  yearTerm?: string;
+  batch?: string;
 }
 
 export interface AnnouncementPage {
@@ -145,4 +162,8 @@ export interface PublishAnnouncementPayload {
   title: string;
   body: string;
   sourceUrl?: string;
+  /** Blank = everyone. A CR must name a Year-Term; their department is always their own. */
+  targetYearTerm?: string;
+  targetDepartment?: string;
+  targetBatch?: string;
 }
