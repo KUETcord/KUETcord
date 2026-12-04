@@ -173,8 +173,9 @@ python -c "import bcrypt; print(bcrypt.hashpw(b'YourStrongAdminPass!2026', bcryp
 **Option 2 (Node.js `bcryptjs`, installed into a scratch folder outside the repo):**
 ```bash
 mkdir -p /e/tools/bcrypt && cd /e/tools/bcrypt && npm i bcryptjs@2.4.3
-node -e "console.log(require('bcryptjs').hashSync(process.argv[1], 12))" "YourStrongAdminPass!2026"
+node -e "console.log(require('bcryptjs').hashSync(process.argv[1], 12))" 'YourStrongAdminPass!2026'
 ```
+*(Keep the password in single quotes: inside double quotes Bash treats `!` as history expansion.)*
 
 Copy the resulting `$2b$12$...` (or `$2a$12$...`) hash.
 
