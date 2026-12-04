@@ -121,8 +121,9 @@ export function CtHubPage({ assessmentType = 'CT' }: { assessmentType?: Assessme
     ['demo', 'worst', 'empty', 'one'].includes(urlFixture) ? urlFixture : 'demo',
   );
 
-  const [courses, setCourses] = useState<CourseOffering[]>(DEMO_COURSES);
-  const [events, setEvents] = useState<CtEventSummary[]>(config.demoEvents);
+  // Fixture rows are only a starting point in preview mode; live sessions start empty until loaded.
+  const [courses, setCourses] = useState<CourseOffering[]>(() => (isDemoMode ? DEMO_COURSES : []));
+  const [events, setEvents] = useState<CtEventSummary[]>(() => (isDemoMode ? config.demoEvents : []));
 
   // Filters — "My Batch (e.g. 3-2 · CSE)" is active by default when student/CR has yearTerm set
   const hasStudentBatchScope = Boolean(user?.yearTerm);

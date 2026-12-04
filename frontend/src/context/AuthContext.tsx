@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ApiError, authApi, setAccessToken, type UpdateProfilePayload } from '../lib/api';
+import { isDemoModeEnabled } from '../lib/demoMode';
 import {
   DEMO_ADMIN_USER,
   DEMO_CR_USER,
@@ -40,8 +41,9 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<UserSummary | null>(DEMO_CR_USER);
-  const [isDemoMode, setIsDemoMode] = useState<boolean>(true);
+  // Dev and tests open in the interactive preview as a sample CR; production starts signed out.
+  const [user, setUser] = useState<UserSummary | null>(() => (isDemoModeEnabled() ? DEMO_CR_USER : null));
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(() => isDemoModeEnabled());
 
   const login = useCallback(async (email: string, password: string) => {
     const response = await authApi.login({ email, password });
@@ -134,6 +136,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const enterDemoMode = useCallback((role: DemoPreviewRole) => {
+    if (!isDemoModeEnabled()) return;
     setAccessToken(null);
     setIsDemoMode(true);
     const nextUser =

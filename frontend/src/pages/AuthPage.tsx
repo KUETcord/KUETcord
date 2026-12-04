@@ -14,6 +14,7 @@ import {
 import { toast } from 'sonner';
 import { extractErrorMessage, useAuth } from '../context/AuthContext';
 import { ApiError } from '../lib/api';
+import { isDemoModeEnabled } from '../lib/demoMode';
 import { cn } from '../lib/format';
 import { KUET_DEPARTMENTS, YEAR_TERM_OPTIONS } from '../lib/yearTerm';
 
@@ -532,32 +533,34 @@ export function AuthPage() {
           </form>
         )}
 
-        {/* Quick Demo Preview Switcher */}
-        <div className="mt-6 border-t border-slate-800 pt-4 text-center">
-          <p className="text-[11px] text-slate-500">Previewing without a running backend? Try any role:</p>
-          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {(
-              [
-                { role: 'STUDENT', label: 'Student', target: '/ct-hub' },
-                { role: 'CR', label: 'CR', target: '/ct-hub' },
-                { role: 'TEACHER', label: 'Teacher', target: '/ct-hub' },
-                { role: 'ADMIN', label: 'Admin', target: '/admin' },
-              ] as const
-            ).map((item) => (
-              <button
-                key={item.role}
-                type="button"
-                onClick={() => {
-                  enterDemoMode(item.role);
-                  navigate(item.target);
-                }}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-[background-color,transform] duration-100 ease-out hover:bg-slate-800 hover:text-white active:scale-[0.97]"
-              >
-                {item.label}
-              </button>
-            ))}
+        {/* Quick Demo Preview Switcher (dev / opt-in preview builds only, never on the live site) */}
+        {isDemoModeEnabled() && (
+          <div className="mt-6 border-t border-slate-800 pt-4 text-center">
+            <p className="text-[11px] text-slate-500">Previewing without a running backend? Try any role:</p>
+            <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {(
+                [
+                  { role: 'STUDENT', label: 'Student', target: '/ct-hub' },
+                  { role: 'CR', label: 'CR', target: '/ct-hub' },
+                  { role: 'TEACHER', label: 'Teacher', target: '/ct-hub' },
+                  { role: 'ADMIN', label: 'Admin', target: '/admin' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.role}
+                  type="button"
+                  onClick={() => {
+                    enterDemoMode(item.role);
+                    navigate(item.target);
+                  }}
+                  className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition-[background-color,transform] duration-100 ease-out hover:bg-slate-800 hover:text-white active:scale-[0.97]"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Briefcase,
   Calendar,
@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { isDemoModeEnabled } from '../../lib/demoMode';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { cn, getInitials } from '../../lib/format';
 
@@ -72,6 +73,9 @@ const ROUTE_TITLES: Record<string, string> = {
   '/auth': 'Institutional Authentication',
 };
 
+/** Routes a signed-out visitor may open when demo mode is off. */
+const PUBLIC_PATHS = new Set(['/auth', '/verify-email']);
+
 export function AppShell() {
   const { user, isDemoMode, canAccessAdminConsole, enterDemoMode, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -80,6 +84,11 @@ export function AppShell() {
     ROUTE_TITLES[location.pathname] ?? ROUTE_TITLES[`/${location.pathname.split('/')[1]}`] ?? 'KUETcord';
 
   const visibleNavItems = NAV_ITEMS.filter((item) => !item.adminOnly || canAccessAdminConsole);
+
+  // Production has no preview fallback: a signed-out visitor can only reach sign-in / verification.
+  if (!user && !isDemoModeEnabled() && !PUBLIC_PATHS.has(location.pathname)) {
+    return <Navigate to="/auth" replace />;
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex">
