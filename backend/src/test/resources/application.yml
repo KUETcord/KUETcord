@@ -48,7 +48,7 @@ kuetcord:
     secret: c2VjdXJlX2p3dF90ZXN0X3NlY3JldF9mb3JfZ2l0aHViX2FjdGlvbnNfMTIzNDU2Nzg5MA==
     expiration-ms: 86400000
   cors:
-    allowed-origins: http://localhost:5173
+    allowed-origins: http://localhost:5173,http://localhost:3000,https://kuetcord.onrender.com,https://kuetcord.vercel.app
   google:
     client-id: test-google-client-id.apps.googleusercontent.com
   frontend-url: http://localhost:5173
