@@ -54,6 +54,11 @@ Must be saved as Type **`Config`** (not `Secret`, because `VITE_*` prefixes are 
 |---|---|
 | `VITE_API_BASE_URL` | `https://kuetcord-backend.onrender.com/api/v1` |
 | `VITE_WS_BASE_URL` | `wss://kuetcord-backend.onrender.com/ws` |
+| `VITE_ENABLE_DEMO_MODE` | **Do not set** in Production. Set to `true` only on a Preview deployment that should keep the one-click demo roles. |
+
+> **WebSocket URL resolution (`frontend/src/lib/realtime/RealtimeClient.ts` → `resolveWebSocketUrl`):** the backend exposes STOMP at `/ws` with SockJS, so the browser connects to the raw transport `/ws/websocket`. `VITE_WS_URL` is used as-is; otherwise `VITE_WS_BASE_URL` gets `/websocket` appended; otherwise the socket is derived from an absolute `VITE_API_BASE_URL` (`https://host/api/v1` → `wss://host/ws/websocket`). Setting only `VITE_API_BASE_URL` is therefore enough.
+>
+> `VITE_*` values are baked in at build time: after adding or changing one, **Redeploy** on Vercel.
 
 ---
 
@@ -62,6 +67,14 @@ Must be saved as Type **`Config`** (not `Secret`, because `VITE_*` prefixes are 
 There are **two separate places** where demo data can appear: (A) the **Frontend preview/demo fallback UI** and (B) any **test rows in the PostgreSQL database**. Follow both steps carefully.
 
 ### Step A — Disable Demo / Preview Mode in Production Frontend (WITHOUT Breaking CI Tests)
+
+> [!NOTE]
+> **Status: DONE** on branch `feature/production-demo-gating`. One switch, `isDemoModeEnabled()` in `frontend/src/lib/demoMode.ts`, returns `import.meta.env.DEV || VITE_ENABLE_DEMO_MODE === 'true'`, so `npm run dev` and Vitest keep the full preview while a Vercel production build has none of it:
+> - `AuthContext` starts signed out (no sample CR) and `enterDemoMode` is a no-op; the 4 role buttons on `/auth` are hidden.
+> - `AppShell` redirects a signed-out visitor on any route except `/auth` and `/verify-email` to `/auth`.
+> - CT/Labtest/Quiz Hub, Term Hub and the Admin Console start with empty lists instead of fixture rows; the notification bell, chat and user profiles never fall back to fixture data.
+> - Calendar, Coursework, Project Hub, Playgrounds, Opportunities, Study Circles and Campus Pulse already chose their source from `isDemoMode`, which is now always `false` in production.
+> - `src/pages/ProductionMode.test.tsx` stubs a production build (`DEV=false`) and asserts all of the above; the full suite (40 files, 160 tests), typecheck and `npm run build` pass.
 > [!IMPORTANT]
 > **Do NOT delete `frontend/src/fixtures/*.ts`!** Over 150 Vitest tests in CI import those fixture files. Instead, gate the demo/preview UI and fallback data behind an environment flag (`import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_MODE === 'true'`) so **production builds on Vercel never show demo cards, demo chats, or one-click preview login buttons**, while Vitest and local dev continue passing 100%.
 
@@ -121,10 +134,12 @@ TRUNCATE TABLE
     opportunity_bookmarks,
     opportunities,
     project_tasks,
-    project_journal_entries,
+    project_milestones,
+    project_decisions,
     playground_members,
     playgrounds,
-    study_circle_revision_items,
+    study_revision_items,
+    study_resources,
     study_sessions,
     study_circle_members,
     study_circles,
@@ -141,7 +156,7 @@ SELECT id, name FROM roles ORDER BY id;
 COMMIT;
 ```
 
-*(Note: If any table name differs slightly on your DB, run `\dt` in `psql` first to confirm the exact table list; NEVER truncate `flyway_schema_history` or `roles`.)*
+*(Table list checked against Flyway `V1`–`V21`: it covers every application table. If a later migration adds tables, run `\dt` in `psql` first to confirm the exact table list; NEVER truncate `flyway_schema_history` or `roles`.)*
 
 ---
 
@@ -155,10 +170,12 @@ KUETcord uses BCrypt with cost factor `12` (`PasswordService.BCRYPT_COST_FACTOR 
 python -c "import bcrypt; print(bcrypt.hashpw(b'YourStrongAdminPass!2026', bcrypt.gensalt(rounds=12)).decode())"
 ```
 
-**Option 2 (Node.js `bcryptjs`):**
+**Option 2 (Node.js `bcryptjs`, installed into a scratch folder outside the repo):**
 ```bash
-npx -y bcryptjs hash "YourStrongAdminPass!2026" 12
+mkdir -p /e/tools/bcrypt && cd /e/tools/bcrypt && npm i bcryptjs@2.4.3
+node -e "console.log(require('bcryptjs').hashSync(process.argv[1], 12))" 'YourStrongAdminPass!2026'
 ```
+*(Keep the password in single quotes: inside double quotes Bash treats `!` as history expansion.)*
 
 Copy the resulting `$2b$12$...` (or `$2a$12$...`) hash.
 

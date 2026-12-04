@@ -45,7 +45,7 @@ export function AdminConsolePage() {
   const [tab, setTab] = useState<AdminTab>('courses');
 
   // Courses CRUD state
-  const [courses, setCourses] = useState<CourseOffering[]>(DEMO_COURSES);
+  const [courses, setCourses] = useState<CourseOffering[]>(() => (isDemoMode ? DEMO_COURSES : []));
   const [courseSearch, setCourseSearch] = useState('');
   const [courseDept, setCourseDept] = useState('');
   const [courseYearTerm, setCourseYearTerm] = useState('');
@@ -62,7 +62,7 @@ export function AdminConsolePage() {
   const [savingCourse, setSavingCourse] = useState(false);
 
   // Users CRUD state
-  const [users, setUsers] = useState<UserSummary[]>(DEMO_ALL_USERS);
+  const [users, setUsers] = useState<UserSummary[]>(() => (isDemoMode ? DEMO_ALL_USERS : []));
   const [userSearch, setUserSearch] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState<RoleName | ''>('');
   const [userDeptFilter, setUserDeptFilter] = useState('');

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { toast } from 'sonner';
 import { useRealtime } from '../context/RealtimeContext';
 import { buildNotificationFixture } from '../fixtures/notificationFixtures';
+import { isDemoModeEnabled } from '../lib/demoMode';
 import { notificationsApi } from '../lib/notificationsApi';
 import {
   initialNotificationState,
@@ -25,7 +26,7 @@ interface Options {
  * Live: first page over REST, then pushes on /user/queue/notifications (Sonner toast per new item);
  * after every reconnect the first page is reloaded so pushes missed while offline still appear.
  * Read marks are optimistic and roll back with a toast if the server refuses them.
- * Demo (no session): a local fixture inbox with the same behaviour.
+ * Demo (no session, demo mode enabled): a local fixture inbox with the same behaviour.
  */
 export function useNotifications({ demoData, isAlreadyVisible }: Options) {
   const { client } = useRealtime();
@@ -47,7 +48,10 @@ export function useNotifications({ demoData, isAlreadyVisible }: Options) {
   useEffect(() => {
     if (!client) {
       dispatch({ type: 'RESTORE', state: initialNotificationState });
-      dispatch({ type: 'PAGE_LOADED', page: buildNotificationFixture(demoData), append: false });
+      // The fixture inbox is a preview aid only; production shows an empty bell until connected.
+      if (isDemoModeEnabled()) {
+        dispatch({ type: 'PAGE_LOADED', page: buildNotificationFixture(demoData), append: false });
+      }
       return undefined;
     }
     dispatch({ type: 'RESTORE', state: initialNotificationState });

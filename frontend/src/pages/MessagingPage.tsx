@@ -9,6 +9,7 @@ import { NewDirectDialog } from '../components/messaging/NewDirectDialog';
 import { useAuth } from '../context/AuthContext';
 import { useRealtime } from '../context/RealtimeContext';
 import { buildChatFixture, parseChatFixtureMode, searchDemoDirectory } from '../fixtures/messagingFixtures';
+import { isDemoModeEnabled } from '../lib/demoMode';
 import { NOTIFICATION_QUEUE } from '../hooks/useNotifications';
 import { usePresence } from '../hooks/usePresence';
 import { cn, pluralize } from '../lib/format';
@@ -31,7 +32,7 @@ export function MessagingPage() {
   const live = client != null;
 
   const fixture = useMemo(
-    () => (user && !live ? buildChatFixture(fixtureMode, { id: user.id, displayName: user.displayName, username: user.username }) : null),
+    () => (user && !live && isDemoModeEnabled() ? buildChatFixture(fixtureMode, { id: user.id, displayName: user.displayName, username: user.username }) : null),
     [fixtureMode, live, user],
   );
 
