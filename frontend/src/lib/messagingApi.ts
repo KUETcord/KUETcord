@@ -4,6 +4,7 @@ import type {
   ConversationSummary,
   MessagePage,
   PresenceEvent,
+  PublicUserProfile,
   ReadState,
   SyncResponse,
 } from '../types/messaging';
@@ -17,6 +18,13 @@ export const messagingApi = {
 
   getConversation(id: number): Promise<ConversationDetail> {
     return request<ConversationDetail>(`/conversations/${id}`);
+  },
+
+  openDirect(userId: number): Promise<ConversationDetail> {
+    return request<ConversationDetail>('/conversations/direct', {
+      method: 'POST',
+      body: JSON.stringify({ userId }),
+    });
   },
 
   history(id: number, cursor?: number | null, limit = 30): Promise<MessagePage> {
@@ -41,6 +49,14 @@ export const messagingApi = {
   searchUsers(q: string, limit = 10): Promise<UserSearchResult[]> {
     const qs = new URLSearchParams({ q, limit: String(limit) });
     return request<UserSearchResult[]>(`/users/search?${qs.toString()}`);
+  },
+
+  getUserProfile(userId: number): Promise<PublicUserProfile> {
+    return request<PublicUserProfile>(`/users/${userId}`);
+  },
+
+  getUserProfileByUsername(username: string): Promise<PublicUserProfile> {
+    return request<PublicUserProfile>(`/users/by-username/${encodeURIComponent(username)}`);
   },
 
   /** 3-25 participants including the caller, so memberIds needs 2-24 other users. */

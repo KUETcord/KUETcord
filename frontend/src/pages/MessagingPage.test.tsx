@@ -1,9 +1,25 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../App';
 import { AuthProvider } from '../context/AuthContext';
 import { RealtimeProvider } from '../context/RealtimeContext';
+import { messagingApi } from '../lib/messagingApi';
+import { notificationsApi } from '../lib/notificationsApi';
+import type { RealtimeClient } from '../lib/realtime/RealtimeClient';
+import type { ConnectionStatus } from '../lib/realtime/connectionMachine';
+import type { ConversationSummary } from '../types/messaging';
+import type { NotificationItem } from '../types/notifications';
+
+let mockRealtimeOverride: { client: RealtimeClient | null; status: ConnectionStatus } | null = null;
+
+vi.mock('../context/RealtimeContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../context/RealtimeContext')>();
+  return {
+    ...actual,
+    useRealtime: () => mockRealtimeOverride ?? actual.useRealtime(),
+  };
+});
 
 // Page-level behaviour only: render every row. Windowing itself is covered by VirtualizedChatFeed.test.tsx.
 vi.mock('react-virtuoso', async (importOriginal) => {
@@ -44,6 +60,8 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+  mockRealtimeOverride = null;
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -141,11 +159,150 @@ describe('Core Messaging page (demo preview, no backend)', () => {
     expect(within(list).getAllByText('3 members').length).toBeGreaterThan(0);
   });
 
+  it('New DM: searches for a classmate, opens a 1-on-1 DM in /chat and selects it', async () => {
+    vi.useFakeTimers();
+    renderAt('/chat?data=demo');
+
+    fireEvent.click(screen.getByRole('button', { name: 'New DM' }));
+    fireEvent.change(screen.getByLabelText('Search classmates'), { target: { value: 'tan' } });
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+
+    const resultBtn = screen.getByRole('button', { name: /Tanvir Hasan/i });
+    await act(async () => {
+      fireEvent.click(resultBtn);
+    });
+
+    expect(screen.getByRole('region', { name: 'Conversation: Tanvir Hasan' })).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: /Conversations/i });
+    expect(within(list).getByText('Tanvir Hasan')).toBeInTheDocument();
+  });
+
   it('blocks sends over 2,000 characters and shows a tabular counter', () => {
     renderAt('/messaging?data=demo');
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'x'.repeat(2_001) } });
 
     expect(screen.getByRole('button', { name: /Send message/i })).toBeDisabled();
     expect(screen.getByText('2,001 / 2,000')).toHaveClass('tabular-nums');
+  });
+});
+
+describe('Core Messaging page (live realtime notifications)', () => {
+  it('refreshes the conversation list when a CONVERSATION notification arrives on /user/queue/notifications and unsubscribes on unmount', async () => {
+    const subscribers = new Map<string, Array<(body: unknown) => void>>();
+    const unsubFns: Array<ReturnType<typeof vi.fn>> = [];
+
+    const fakeClient = {
+      status: 'CONNECTED' as ConnectionStatus,
+      subscribe: vi.fn((destination: string, cb: (body: unknown) => void) => {
+        const list = subscribers.get(destination) ?? [];
+        list.push(cb);
+        subscribers.set(destination, list);
+        const unsub = vi.fn();
+        unsubFns.push(unsub);
+        return unsub;
+      }),
+      onReconnect: vi.fn(() => vi.fn()),
+      publish: vi.fn(() => Promise.resolve()),
+    } as unknown as RealtimeClient;
+
+    mockRealtimeOverride = { client: fakeClient, status: 'CONNECTED' };
+
+    const initialList: ConversationSummary[] = [];
+    const updatedList: ConversationSummary[] = [
+      {
+        id: 77,
+        type: 'DIRECT',
+        title: null,
+        displayTitle: 'Nusrat Jahan',
+        peerUserId: 107,
+        memberCount: 2,
+        unreadCount: 1,
+        updatedAt: '2026-11-30T18:00:00Z',
+      },
+    ];
+
+    const listSpy = vi
+      .spyOn(messagingApi, 'listConversations')
+      .mockResolvedValueOnce(initialList)
+      .mockResolvedValueOnce(updatedList);
+    vi.spyOn(notificationsApi, 'myPreferences').mockResolvedValue([]);
+    vi.spyOn(notificationsApi, 'inbox').mockResolvedValue({
+      notifications: [],
+      nextCursor: null,
+      hasMore: false,
+      unreadCount: 0,
+    });
+    vi.spyOn(messagingApi, 'presence').mockResolvedValue([]);
+    vi.spyOn(messagingApi, 'history').mockResolvedValue({
+      conversationId: 77,
+      messages: [],
+      nextCursor: null,
+      hasMore: false,
+    });
+    vi.spyOn(messagingApi, 'getConversation').mockResolvedValue({
+      id: 77,
+      type: 'DIRECT',
+      title: null,
+      displayTitle: 'Nusrat Jahan',
+      communityId: null,
+      creatorId: 107,
+      myRole: 'GROUP_MEMBER',
+      members: [],
+      createdAt: '2026-11-30T18:00:00Z',
+      updatedAt: '2026-11-30T18:00:00Z',
+    });
+
+    const { unmount } = renderAt('/chat');
+
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenCalledTimes(1);
+    });
+
+    const notificationHandlers = subscribers.get('/user/queue/notifications') ?? [];
+    expect(notificationHandlers.length).toBeGreaterThan(0);
+
+    // Non-conversation notification should NOT trigger a conversation list refresh
+    const ctEvent: NotificationItem = {
+      id: 1,
+      type: 'CT_REMINDER',
+      title: 'CT-2 tomorrow',
+      preview: null,
+      targetType: 'CT_EVENT',
+      targetId: 5,
+      createdAt: '2026-11-30T18:00:00Z',
+      readAt: null,
+      read: false,
+    };
+    act(() => {
+      notificationHandlers.forEach((fn) => fn(ctEvent));
+    });
+    expect(listSpy).toHaveBeenCalledTimes(1);
+
+    // Live CONVERSATION notification triggers refresh() and reveals the brand-new DM
+    const dmNotification: NotificationItem = {
+      id: 2,
+      type: 'MESSAGE',
+      title: 'New message from Nusrat Jahan',
+      preview: 'Hey! Are you free for lab prep?',
+      targetType: 'CONVERSATION',
+      targetId: 77,
+      createdAt: '2026-11-30T18:00:01Z',
+      readAt: null,
+      read: false,
+    };
+    act(() => {
+      notificationHandlers.forEach((fn) => fn(dmNotification));
+    });
+
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenCalledTimes(2);
+    });
+    const list = screen.getByRole('list', { name: /Conversations/i });
+    expect(await within(list).findByText('Nusrat Jahan')).toBeInTheDocument();
+
+    unmount();
+    expect(unsubFns.some((fn) => fn.mock.calls.length > 0)).toBe(true);
   });
 });

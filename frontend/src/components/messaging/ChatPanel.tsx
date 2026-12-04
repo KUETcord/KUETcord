@@ -9,7 +9,7 @@ import { useConversationMessages } from '../../hooks/useConversationMessages';
 import { useTypingIndicator } from '../../hooks/useTypingIndicator';
 import type { ModeChoice } from '../../lib/notifications/preferences';
 import type { ChatMessageDto, ConversationMember, ConversationSummary, GroupRole, PresenceStatus } from '../../types/messaging';
-import type { NotificationPreference } from '../../types/notifications';
+import type { NotificationPreference, UserSearchResult } from '../../types/notifications';
 import { GroupInfoDialog } from './GroupInfoDialog';
 import { NotificationModeMenu } from './NotificationModeMenu';
 import { MessageComposer } from './MessageComposer';
@@ -22,7 +22,7 @@ interface Props {
   conversation: ConversationSummary;
   client: RealtimeClient | null;
   status: ConnectionStatus | 'DEMO';
-  me: { id: number; displayName: string };
+  me: { id: number; displayName: string; username?: string };
   demoMembers?: ConversationMember[];
   demoMessages?: ChatMessageDto[];
   peerStatus?: PresenceStatus;
@@ -31,6 +31,7 @@ interface Props {
   preference?: NotificationPreference;
   onChooseMode: (choice: ModeChoice) => void;
   onRename: (title: string) => Promise<void>;
+  onSearchUsers?: (query: string) => Promise<UserSearchResult[]>;
 }
 
 export function ChatPanel({
@@ -46,6 +47,7 @@ export function ChatPanel({
   preference,
   onChooseMode,
   onRename,
+  onSearchUsers,
 }: Props) {
   const { state, send, retry, loadOlder } = useConversationMessages({
     conversationId: conversation.id,
@@ -106,6 +108,23 @@ export function ChatPanel({
     return typingUserIds.map((id) => byId.get(id) ?? 'Someone');
   }, [members, typingUserIds]);
 
+  const restrictMentionsToMembers = conversation.type === 'DIRECT' || conversation.type === 'GROUP_DM';
+
+  const mentionableMembers = useMemo(
+    () => members.filter((m) => m.userId !== me.id),
+    [members, me.id],
+  );
+
+  const allowedMentionUsernames = useMemo<ReadonlySet<string> | undefined>(() => {
+    if (!restrictMentionsToMembers) return undefined;
+    const allowed = new Set<string>();
+    for (const m of members) {
+      if (m.username) allowed.add(m.username.toLowerCase());
+    }
+    if (me.username) allowed.add(me.username.toLowerCase());
+    return allowed;
+  }, [restrictMentionsToMembers, members, me.username]);
+
   const title = conversation.displayTitle ?? conversation.title ?? 'Conversation';
   const subtitle =
     conversation.type === 'DIRECT'
@@ -164,6 +183,8 @@ export function ChatPanel({
           <VirtualizedChatFeed
             messages={state.messages}
             currentUserId={me.id}
+            currentUsername={me.username}
+            allowedMentionUsernames={allowedMentionUsernames}
             prependedCount={state.prependedCount}
             hasMore={state.hasMore}
             onLoadOlder={loadOlder}
@@ -184,6 +205,10 @@ export function ChatPanel({
         placeholder={offline ? 'Offline: reconnect to send messages' : `Message ${title}`}
         onSend={send}
         onTyping={notifyTyping}
+        onSearchUsers={restrictMentionsToMembers ? undefined : onSearchUsers}
+        mentionableMembers={mentionableMembers}
+        restrictMentionsToMembers={restrictMentionsToMembers}
+        currentUserId={me.id}
       />
     </section>
   );

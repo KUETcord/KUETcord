@@ -20,6 +20,7 @@ import { ProjectHubPage } from './pages/ProjectHubPage';
 import { StudyCircleDetailPage } from './pages/StudyCircleDetailPage';
 import { StudyCirclesPage } from './pages/StudyCirclesPage';
 import { TermHubPage } from './pages/TermHubPage';
+import { UserProfilePage } from './pages/UserProfilePage';
 
 export function AppRoutes() {
   return (
@@ -39,6 +40,9 @@ export function AppRoutes() {
         <Route path="/auth" element={<AuthPage />} />
         <Route path="/verify-email" element={<AuthPage />} />
         <Route path="/messaging" element={<MessagingPage />} />
+        <Route path="/chat" element={<MessagingPage />} />
+        <Route path="/users/u/:username" element={<UserProfilePage />} />
+        <Route path="/users/:userId" element={<UserProfilePage />} />
         <Route path="/opportunities" element={<OpportunitiesPage />} />
         <Route path="/opportunities/:id" element={<OpportunityDetailPage />} />
         <Route path="/playgrounds" element={<PlaygroundsPage />} />

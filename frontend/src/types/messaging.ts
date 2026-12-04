@@ -1,8 +1,23 @@
 /** Mirrors backend DTOs in com.kuetcord.messaging.dto (Member B). */
 
+export type { UserSearchResult } from './notifications';
+
 export type ConversationType = 'CHANNEL' | 'DIRECT' | 'GROUP_DM' | 'PLAYGROUND' | 'STUDY_CIRCLE';
 export type GroupRole = 'GROUP_OWNER' | 'GROUP_ADMIN' | 'GROUP_MEMBER';
 export type PresenceStatus = 'ONLINE' | 'IDLE' | 'OFFLINE';
+
+export interface PublicUserProfile {
+  id: number;
+  displayName: string;
+  username: string;
+  department: string | null;
+  batch: string | null;
+  yearTerm: string | null;
+  rollNumber: string | null;
+  bio: string | null;
+  avatarUrl: string | null;
+  roles: string[];
+}
 
 export interface ConversationSummary {
   id: number;

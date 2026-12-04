@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link, useInRouterContext } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Crown, Loader2, Shield, X } from 'lucide-react';
 import { ApiError } from '../../lib/api';
@@ -20,6 +21,7 @@ const ROLE_ORDER: Record<GroupRole, number> = { GROUP_OWNER: 0, GROUP_ADMIN: 1, 
 
 /** Group DM details: rename (owner/admin only, as enforced by the server) and the member list with roles. */
 export function GroupInfoDialog({ open, onOpenChange, title, members, myRole, currentUserId, onRename }: Props) {
+  const inRouter = useInRouterContext();
   const [draft, setDraft] = useState(title);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,8 +111,8 @@ export function GroupInfoDialog({ open, onOpenChange, title, members, myRole, cu
               <ul className="space-y-0.5">
                 {sorted.map((member) => {
                   const name = member.displayName ?? member.username ?? 'Unknown user';
-                  return (
-                    <li key={member.userId} className="flex items-center gap-3 rounded-lg px-1 py-1.5">
+                  const rowContent = (
+                    <>
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 text-[11px] font-semibold text-slate-300 shrink-0">
                         {getInitials(name)}
                       </span>
@@ -130,6 +132,21 @@ export function GroupInfoDialog({ open, onOpenChange, title, members, myRole, cu
                         <span className="inline-flex items-center gap-1 rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300 shrink-0">
                           <Shield className="h-3 w-3" aria-hidden="true" /> Admin
                         </span>
+                      )}
+                    </>
+                  );
+                  const rowClass =
+                    'flex items-center gap-3 rounded-lg px-2 py-1.5 transition-colors duration-100 hover:bg-slate-800/70';
+                  return (
+                    <li key={member.userId}>
+                      {inRouter ? (
+                        <Link to={`/users/${member.userId}`} onClick={() => onOpenChange(false)} className={rowClass}>
+                          {rowContent}
+                        </Link>
+                      ) : (
+                        <a href={`/users/${member.userId}`} onClick={() => onOpenChange(false)} className={rowClass}>
+                          {rowContent}
+                        </a>
                       )}
                     </li>
                   );
