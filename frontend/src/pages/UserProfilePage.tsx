@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useRealtime } from '../context/RealtimeContext';
 import { DEMO_DIRECTORY } from '../fixtures/messagingFixtures';
 import { ApiError } from '../lib/api';
+import { isDemoModeEnabled } from '../lib/demoMode';
 import { cn, getInitials } from '../lib/format';
 import { messagingApi } from '../lib/messagingApi';
 import type { PublicUserProfile } from '../types/messaging';
@@ -69,7 +70,8 @@ export function UserProfilePage() {
   const navigate = useNavigate();
   const { user, isDemoMode } = useAuth();
   const { client } = useRealtime();
-  const live = !isDemoMode && client != null;
+  // Production never falls back to the fixture directory, even before the socket has connected.
+  const live = !isDemoMode && (client != null || !isDemoModeEnabled());
 
   const [profile, setProfile] = useState<PublicUserProfile | null>(null);
   const [loading, setLoading] = useState(true);

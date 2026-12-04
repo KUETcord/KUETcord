@@ -156,8 +156,10 @@ export function TermHubPage() {
     return user.department.trim().toUpperCase() === schedule.targetDepartment.trim().toUpperCase();
   };
 
-  const [schedules, setSchedules] = useState<TermFinalSchedule[]>(DEMO_TERM_FINAL_SCHEDULES);
-  const [courses, setCourses] = useState<CourseOffering[]>(DEMO_COURSES);
+  const [schedules, setSchedules] = useState<TermFinalSchedule[]>(() =>
+    isDemoMode ? DEMO_TERM_FINAL_SCHEDULES : [],
+  );
+  const [courses, setCourses] = useState<CourseOffering[]>(() => (isDemoMode ? DEMO_COURSES : []));
   const [loading, setLoading] = useState(false);
 
   // Filters: default to My Batch / user's own department

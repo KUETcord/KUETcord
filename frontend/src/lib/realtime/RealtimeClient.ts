@@ -194,9 +194,39 @@ export class RealtimeClient {
   }
 }
 
+export interface WebSocketUrlEnv {
+  VITE_WS_URL?: string;
+  VITE_WS_BASE_URL?: string;
+  VITE_API_BASE_URL?: string;
+}
+
+/**
+ * The backend registers its STOMP endpoint at /ws with SockJS, so a plain browser WebSocket must
+ * connect to the raw transport at /ws/websocket. Resolution order:
+ *   1. VITE_WS_URL      - used exactly as given.
+ *   2. VITE_WS_BASE_URL - e.g. wss://host/ws; "/websocket" is appended when missing.
+ *   3. VITE_API_BASE_URL when absolute - https://host/api/v1 becomes wss://host/ws/websocket, so a
+ *      split deployment (SPA on Vercel, API on Render) works with only the API URL set.
+ *   4. Same origin as the page (local dev behind the Vite proxy).
+ */
+export function resolveWebSocketUrl(env: WebSocketUrlEnv, location: { protocol: string; host: string }): string {
+  const explicit = env.VITE_WS_URL?.trim();
+  if (explicit) return explicit;
+
+  const base = env.VITE_WS_BASE_URL?.trim().replace(/\/+$/, '');
+  if (base) return base.endsWith('/websocket') ? base : `${base}/websocket`;
+
+  const api = env.VITE_API_BASE_URL?.trim();
+  if (api && /^https?:\/\//i.test(api)) {
+    const origin = new URL(api);
+    const protocol = origin.protocol === 'https:' ? 'wss' : 'ws';
+    return `${protocol}://${origin.host}/ws/websocket`;
+  }
+
+  const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
+  return `${protocol}://${location.host}/ws/websocket`;
+}
+
 export function defaultWebSocketUrl(): string {
-  const configured = import.meta.env.VITE_WS_URL as string | undefined;
-  if (configured) return configured;
-  const protocol = window.location.protocol === 'https:' ? 'wss' : 'ws';
-  return `${protocol}://${window.location.host}/ws/websocket`;
+  return resolveWebSocketUrl(import.meta.env, window.location);
 }

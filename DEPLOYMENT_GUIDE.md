@@ -116,7 +116,8 @@ Render provides a completely free tier with no credit card required. Follow thes
    - **Publish Directory:** `dist`
 4. Add Environment Variables:
    - `VITE_API_BASE_URL`: `https://kuetcord-backend.onrender.com/api/v1`
-   - `VITE_WS_BASE_URL`: `wss://kuetcord-backend.onrender.com/ws`
+   - `VITE_WS_BASE_URL`: `wss://kuetcord-backend.onrender.com/ws` (the client appends `/websocket`; optional when `VITE_API_BASE_URL` is absolute)
+   - Leave `VITE_ENABLE_DEMO_MODE` unset so the live site has no demo / preview mode.
 5. Configure **Redirects & Rewrites** (Mandatory for React Router single-page navigation):
    - Click **"Redirects/Rewrites"** tab $\rightarrow$ **"Add Rule"**:
      - **Type:** `Rewrite`

@@ -486,6 +486,8 @@ In accordance with [DESIGN_GUIDELINES.md](./DESIGN_GUIDELINES.md) and Emil Kowal
 
 ## 7. Personal Viva & Demo Script
 
+> **Preview mode is local-only.** The fixture-backed preview (one-click Student / CR / Teacher / Admin roles, "Preview: simulate a teammate edit") runs under `npm run dev`, but production builds turn it off (`frontend/src/lib/demoMode.ts`). On the live site sign in with real accounts; for an offline viva, run the frontend locally or deploy a Vercel Preview with `VITE_ENABLE_DEMO_MODE=true`.
+
 1. **Step 1:** Open the Contest & Challenge Board. Toggle ranking strategy from `"Nearest Deadline"` to `"Recently Published"` $\rightarrow$ demonstrate dynamic sorting.
 2. **Step 2:** Open a hackathon listing, click `"Bookmark"` $\rightarrow$ observe toast confirmation.
 3. **Step 3:** Click `"Create Playground from Contest"` $\rightarrow$ show seamless creation of a new team workspace linked to the hackathon.
