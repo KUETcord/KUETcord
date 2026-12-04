@@ -19,17 +19,40 @@ spring:
   flyway:
     enabled: true
     baseline-on-migrate: true
+    # Members own interleaved versions (A: V1,V4,V7 | B: V2,V5,V8 | C: V3,V6,V9),
+    # so a lower version may legitimately land after a higher one.
+    out-of-order: true
     locations: classpath:db/migration
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,prometheus
+        include: health,info,metrics,prometheus
+  endpoint:
+    prometheus:
+      enabled: true
+  metrics:
+    tags:
+      application: kuetcord-backend
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
 
 kuetcord:
   jwt:
     secret: c2VjdXJlX2p3dF90ZXN0X3NlY3JldF9mb3JfZ2l0aHViX2FjdGlvbnNfMTIzNDU2Nzg5MA==
     expiration-ms: 86400000
   cors:
-    allowed-origins: http://localhost:5173
+    allowed-origins: http://localhost:5173,http://localhost:3000,https://kuetcord.onrender.com,https://kuetcord.vercel.app
+  google:
+    client-id: test-google-client-id.apps.googleusercontent.com
+  frontend-url: http://localhost:5173
+  # Tests drive OutboxProcessor directly; a background drain would race their assertions.
+  outbox:
+    worker:
+      enabled: false

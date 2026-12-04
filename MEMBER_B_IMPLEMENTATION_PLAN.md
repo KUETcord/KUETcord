@@ -640,6 +640,7 @@ npm run test -- VirtualizedChatFeed.test.tsx NotificationBell.test.tsx
 ### What Member B Provides to A and C
 1. **Shared Conversation Model:** Member C uses Member B's `conversation_id` for Project Playgrounds and Study Circles (`POST /api/v1/conversations/group` or shared entity link).
 2. **Notification Pipeline & Outbox Worker:** Member A (CT Hub) and Member C (Playgrounds/Contests) write rows to `outbox_events`. Member B's worker polls, applies recipient preferences, and pushes notifications.
+   - **Member A CT Hub Outbox Contract (Flyway `V10`):** In addition to `CT_VERIFIED`, `CT_RESCHEDULED`, and `CT_CANCELLED` (broadcast to `followerUserIds`), Member A emits **`CT_APPROVAL_REQUESTED`** (`aggregate_type = "CT_EVENT"`, payload containing `teacherId`, `teacherEmail`, `ctEventId`, `courseCode`, `title`, `scheduledAt`, `submittedByName`) when a CR proposes a CT, and sets `notifyTeacher: true` + `teacherId` on CR-triggered `CT_RESCHEDULED` / `CT_CANCELLED` events so the assigned teacher receives a persistent notification (`recipient_id = teacherId`). Note: Flyway `V10` is reserved by Member A; use `V11+` for new migrations.
 3. **Presence Status:** Member A and C can display live user presence pills (`ONLINE` / `OFFLINE`) on student cards and project member lists.
 
 ### What Member B Consumes from A and C
@@ -672,3 +673,37 @@ npm run test -- VirtualizedChatFeed.test.tsx NotificationBell.test.tsx
   2. How `FOR UPDATE SKIP LOCKED` prevents race conditions in outbox processing.
   3. The mathematical rationale behind exponential backoff with randomized jitter.
 
+
+---
+
+## 11. Phase 7 Expansion — Assignment Hub, Presentation Hub & Top-Bar Notification Bell
+
+> **Branch:** `feature/assignment-and-presentation-hubs` (targeting **`develop`** — never push directly to `main` or `develop`)  
+> **Flyway Migration:** `V17__assignment_and_presentation_hubs.sql` *(reserved for Member B; Member A owns `V16`, `V19`, `V20` Term Hub central roll-range rooms, and `V21` Labtest Hub `/labtest-hub` & Quiz Hub `/quiz-hub`; Member C owns `V18`)*
+
+### 11.1 Scope Owned by Member B
+1. **Unified Coursework Schema (`coursework_items` & `coursework_history` in `V17`):**
+   - Powers both **Assignment Hub** (`work_type = 'ASSIGNMENT'`) and **Presentation Hub** (`work_type = 'PRESENTATION'`).
+   - Columns: `id`, `work_type`, `course_offering_id` (FK), `title`, `description`, `due_at`, `location_or_room VARCHAR(100)` (e.g. presentation room/lab), **`submission_link VARCHAR(500)`** (optional, validated `http(s)://`), **`submitted_list_link VARCHAR(500)`** (optional, validated `http(s)://`), `target_batch VARCHAR(20)`, `status` (`UNVERIFIED`, `VERIFIED`, `RESCHEDULED`, `CANCELLED`), `submitted_by`, `verified_by`, `assigned_teacher_id`, `version BIGINT NOT NULL DEFAULT 0` (JPA `@Version`).
+   - Indexes: `idx_coursework_type_course_due (work_type, course_offering_id, due_at)` and `idx_coursework_teacher (assigned_teacher_id, status)`.
+2. **Backend REST API (`/api/v1/coursework`) & State/Concurrency Controls:**
+   - `GET /api/v1/coursework?type=ASSIGNMENT|PRESENTATION&department=&yearTerm=&courseId=&status=&batch=`
+   - `POST /api/v1/coursework` (`ROLE_CR`, `ROLE_TEACHER`, `ROLE_MODERATOR`, `ROLE_ADMIN`): propose with `Year–Term` course filter, searchable `teacherId`, `dueAt`, `locationOrRoom`, optional `submissionLink`, optional `submittedListLink`.
+   - `POST /api/v1/coursework/{id}/verify` (Assigned `ROLE_TEACHER` + `MODERATOR`/`ADMIN`).
+   - `POST /api/v1/coursework/{id}/reschedule` (`@Version` 409 conflict handling; CR/Assigned Teacher/Mod/Admin; notifies assigned teacher when CR reschedules).
+   - `PATCH /api/v1/coursework/{id}/links` (CR/Assigned Teacher/Mod/Admin can add or update `submissionLink` and `submittedListLink` anytime).
+   - `POST /api/v1/coursework/{id}/cancel`.
+3. **Outbox & Top-Bar Notification Bell Integration:**
+   - Register `CourseworkEventHandler` (`COURSEWORK_APPROVAL_REQUESTED`, `COURSEWORK_VERIFIED`, `COURSEWORK_RESCHEDULED`, `COURSEWORK_CANCELLED`) in `OutboxProcessor` (`SKIP LOCKED`).
+   - Mount `<NotificationBell />` in `<AppShell />` header displaying unread badge (`tabular-nums`), inbox list, and mark-read actions.
+4. **Frontend Assignment Hub (`/assignments`) & Presentation Hub (`/presentations`):**
+   - Shared `<CourseworkHubView workType="ASSIGNMENT" | "PRESENTATION" />` adhering to `DESIGN_GUIDELINES.md`.
+   - **"My Batch (`e.g. 3-1 · CSE`)"** filter **active by default** when user has `yearTerm` set (1-click toggle to `"All Terms"`), plus `Year–Term` (`1-1`..`4-2`) filter when browsing or posting.
+   - Render safe external CTA pills (`target="_blank" rel="noopener noreferrer"`) for **Submit Work** (`submissionLink`) and **Submitted List** (`submittedListLink`) whenever provided, plus an **Edit Links** modal for CRs/Teachers.
+5. **Academic Calendar Sync (`CalendarEventProvider` SPI):**
+   - Implement `CourseworkCalendarEventProvider implements CalendarEventProvider` returning `ASSIGNMENT` and `PRESENTATION` items (filtered by `from`, `to`, `yearTerm`, `department`, `batch`) so Member A's Google Calendar-style `/calendar` tab automatically stays in sync with Assignment Hub and Presentation Hub deadlines (including `locationOrRoom`, `submissionLink`, and `submittedListLink`).
+   - **Unified `CalendarEventType` Set:** `CT`, `TERM_FINAL`, `LABTEST`, `QUIZ`, `ASSIGNMENT`, `PRESENTATION`, `PROJECT` (Member A provides `CT`, `TERM_FINAL`, `LABTEST`, `QUIZ`; Member B provides `ASSIGNMENT`, `PRESENTATION`; Member C provides `PROJECT`).
+6. **Mandatory Cross-Department `target_department` + `target_year_term` & CR Own-Department Rule (Aligned with Member A `V19`):**
+   - **Cross-Department Courses:** Because KUET students frequently take courses offered by another department (e.g., **CSE 1-1** students taking **`EEE 1107`**), `coursework_items` MUST include `target_department VARCHAR(16) NOT NULL` and `target_year_term VARCHAR(10)` (with composite index on `(target_department, target_year_term, due_at)`).
+   - **Query & Calendar Filtering:** `GET /api/v1/coursework?department=CSE&yearTerm=1-1` and `CourseworkCalendarEventProvider` MUST filter and project by `target_department` and `target_year_term` (falling back to `course_offerings.year_term` only if `target_year_term` is null) — **never** by `course_offerings.department` alone — so an `EEE 1107` assignment/presentation posted for `CSE 1-1` appears for CSE students and does NOT leak into EEE's feed. Render a `Cross-Dept` badge when `courseDepartment != targetDepartment`.
+   - **CR Own-Department Constraint:** CRs (`ROLE_CR` without `ROLE_ADMIN`/`ROLE_MODERATOR`) may pick courses from **any** KUET department when creating an Assignment or Presentation, but MUST be restricted (HTTP `403 Forbidden`) to setting/mutating `target_department == actor.department`. Teachers, Moderators, and Admins can target any department. Default the Department filter in Assignment Hub and Presentation Hub to the signed-in user's own department.

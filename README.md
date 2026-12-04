@@ -12,6 +12,8 @@
 > **Observability Stack (Bonus 10m):** Spring Boot Actuator + Prometheus (`:9090`) + Grafana (`:3000`)  
 > **Branch Strategy:** GitFlow: `main` (protected), `develop`, and `feature/*` (No direct push to `main`)  
 > **Design Standards:** [DESIGN_GUIDELINES.md](./DESIGN_GUIDELINES.md) (Derived from Emil Kowalski's `skills-main`)
+> **Design Patterns (Member B):** [DESIGN_PATTERNS_MEMBER_B.md](./DESIGN_PATTERNS_MEMBER_B.md) — Notify/Mute Strategy, outbox with `SKIP LOCKED` leases, and the messaging reliability report (heartbeats, idempotency, catch-up)
+> **Design Patterns (Member C):** [DESIGN_PATTERNS_MEMBER_C.md](./DESIGN_PATTERNS_MEMBER_C.md) — Strategy ranking and optimistic Kanban concurrency
 
 ---
 
@@ -101,7 +103,8 @@ KUETcord implements both System-Level Authorities and Discord-Style Contextual R
 
 1. **System-Level Roles (Spring Security Authorities):**
    - `ROLE_STUDENT`: Default verified `@stud.kuet.ac.bd` student.
-   - `ROLE_CR` (Class Representative): Authorized to verify, cancel, and reschedule CT events.
+   - `ROLE_CR` (Class Representative): Authorized to propose CT events (searching assigned teachers) and reschedule/cancel with automatic teacher alerts.
+   - `ROLE_TEACHER`: Verified KUET faculty (`@kuet.ac.bd` / `@<dept>.kuet.ac.bd`) authorized to approve, reschedule, or cancel assigned CT events.
    - `ROLE_MODERATOR`: Platform-wide content moderation and dispute handling.
    - `ROLE_ADMIN`: Superadmin authority over all university data and user status.
 2. **Discord-Style Community/Server RBAC:**
@@ -120,11 +123,13 @@ KUETcord implements both System-Level Authorities and Discord-Style Contextual R
 | **Identity & Security** | Member A | Institutional domain validation (`@stud.kuet.ac.bd`), Google Sign-In (OIDC), BCrypt local password hashing, Token Bucket rate limiting. |
 | **CT Hub (Class Tests)** | Member A | Academic test planning, course follows, CR verification workflow (**State Pattern**), JPA `@Version` concurrency control. |
 | **Campus Commons & Chat** | Member B | Community channels, direct DMs, group DMs (3+ users), cursor pagination, client idempotency deduplication. |
-| **Real-Time Resilience** | Member B | STOMP bidirectional heartbeats (10s/10s), dead-socket eviction (25s), exponential backoff reconnection, gap catch-up sync (`/sync`), multi-tab presence (`/topic/presence`), debounced typing indicators. |
+| **Real-Time Resilience** | Member B | STOMP bidirectional heartbeats (10s/10s), dead-socket eviction (≤ 30s: 3 missed heartbeats), exponential backoff reconnection, gap catch-up sync (`/sync`), multi-tab presence (`/topic/presence`), debounced typing indicators. |
 | **Notification Center** | Member B | Persistent inbox, unread counts, Notify/Mute preferences (**Strategy Pattern**), transactional outbox worker (`SKIP LOCKED`). |
-| **Contest & Challenge Board** | Member C | Hackathons, robotics, coding contests (strictly separated from CT Hub), bookmarking, ranking (**Strategy Pattern**). |
-| **Project Playgrounds** | Member C | Workspaces, team roles, Kanban board (`TODO` $\rightarrow$ `DONE`) with **`@Version` Optimistic Concurrency**, milestones, decision logs. |
-| **Study Circles & Pulse** | Member C | Peer study sessions with UTC timestamps, revision resources, Pomodoro timer widget, university notices. |
+| **Contest & Challenge Board** | Member C | Hackathons, robotics, coding contests (strictly separated from CT Hub), bookmarking, ranking (**Strategy Pattern**). UI: `/opportunities` board (search, category chips, ranking toggle, optimistic bookmarks) and `/opportunities/:id` detail with "Start Project Playground". |
+| **Project Playgrounds** | Member C | Workspaces, team roles, Kanban board (`TODO` $\rightarrow$ `DONE`) with **`@Version` Optimistic Concurrency**, milestones, decision logs. UI: `/playgrounds` and `/playgrounds/:id` with a drag-and-drop `@dnd-kit` board, 409 "Load Latest Changes" banner, milestone timeline and decision-log accordion. |
+| **Study Circles & Pulse** | Member C | Peer study sessions with UTC timestamps, shared revision checklist, vetted resources, Pomodoro timer widget, university notices. UI: `/study-circles` hub (upcoming-session calendar cards, join, CT Hub `?courseId=` deep link), `/study-circles/:id` (sessions, checklist, resources, Pomodoro) and the `/campus-pulse` feed (Club / Seminar / Department / Career) with a **My Batch** Year-Term filter and CR batch notices. |
+| **Academic Project Hub** | Member C | Sessional and course projects with the CT Hub approval lifecycle (CR or teacher proposes, assigned teacher approves, `@Version` 409-guarded reschedule / cancel / links), cross-department targeting (`target_department` + `target_year_term`), CR own-department rule, outbox notifications and `PROJECT` items on the Academic Calendar. UI: `/course-projects` with My Batch / All Terms, Cross-Dept badges, Submit Project / Submitted List pills and Open Kanban Playground. |
+| **Assignment & Presentation Hubs** | Member B | One `coursework_items` table (V17, `work_type` `ASSIGNMENT` / `PRESENTATION`) with the CT Hub approval lifecycle (CR or teacher proposes, assigned teacher approves, `@Version` 409-guarded reschedule / cancel / links), cross-department targeting (`target_department` + `target_year_term`), CR own-department rule, `COURSEWORK_*` outbox notifications in the bell, and `ASSIGNMENT` / `PRESENTATION` items on the Academic Calendar. UI: `/assignments` and `/presentations` (shared `CourseworkHubView`) with My Batch / All Terms, Cross-Dept badges, Submit Work / Submit Slides / Submitted List pills and an Edit Links modal. |
 
 ---
 
@@ -210,6 +215,7 @@ SPRING_MAIL_PASSWORD=
 
 # Allowed Frontend Origins (CORS & WebSocket)
 ALLOWED_ORIGINS=http://localhost:5173,https://kuetcord.vercel.app
+FRONTEND_URL=http://localhost:5173
 ```
 
 ---
@@ -217,55 +223,148 @@ ALLOWED_ORIGINS=http://localhost:5173,https://kuetcord.vercel.app
 ## 6. Central API Route Index
 
 ### Authentication & Profile (Member A)
-- `POST /api/v1/auth/register` — Register with `@stud.kuet.ac.bd` email & password
+- `POST /api/v1/auth/register` — Register with KUET student (`@stud.kuet.ac.bd`) or faculty (`@kuet.ac.bd` / `@<dept>.kuet.ac.bd`) email & password
 - `POST /api/v1/auth/login` — Authenticate and receive JWT (blocked if unverified)
 - `POST /api/v1/auth/verify-email` — Consume single-use email verification token
+- `POST /api/v1/auth/resend-verification` — Resend institutional email verification token (rate-limited: 2 req/min)
 - `POST /api/v1/auth/google` — Exchange verified Google ID token for KUETcord JWT
 - `GET /api/v1/me` — Retrieve current authenticated profile
+- `PATCH /api/v1/me` — Update current authenticated user display name, department, and batch
 
 ### CT Hub (Member A)
-- `GET /api/v1/ct/courses` — Browse available courses by semester/department
-- `GET /api/v1/ct/events` — Query CT calendar and schedules
-- `POST /api/v1/ct/events` — Submit proposed CT entry (`UNVERIFIED`)
-- `POST /api/v1/ct/events/{id}/verify` — Transition CT to `VERIFIED` (CR/Mod)
-- `POST /api/v1/ct/events/{id}/reschedule` — Reschedule CT (with `@Version` check)
-- `POST /api/v1/ct/courses/{id}/follow` — Follow course to receive CT alerts
+- `GET /api/v1/ct/courses` — Browse available courses by department/semester/year/query (Caffeine L1 cached) ✅
+- `POST /api/v1/ct/courses` — Create course offering (`ROLE_CR`, `ROLE_TEACHER`, `ROLE_MODERATOR`, `ROLE_ADMIN`) ✅
+- `GET /api/v1/ct/teachers?q=&department=` — Search active KUET course teachers (`ROLE_TEACHER`) by name or email ✅
+- `GET /api/v1/ct/events` — Query CT calendar and schedules (`courseId`, `status`, `from`, `to`) ✅
+- `POST /api/v1/ct/events` — Propose CT entry (`UNVERIFIED`) assigned to a Teacher (`CR`/`TEACHER`/`MOD`/`ADMIN`), emitting `CT_APPROVAL_REQUESTED` outbox + teacher email ✅
+- `GET /api/v1/ct/events/{id}` — Retrieve CT details & change history (SingleFlight request coalesced) ✅
+- `POST /api/v1/ct/events/{id}/verify` — Approve CT to `VERIFIED` via State Pattern (assigned `TEACHER`/`MOD`/`ADMIN`) ✅
+- `POST /api/v1/ct/events/{id}/reschedule` — Reschedule CT with `@Version` optimistic locking & atomic outbox (`CR`/`TEACHER`/`MOD`/`ADMIN`; notifies assigned teacher when rescheduled by CR) ✅
+- `POST /api/v1/ct/events/{id}/cancel` — Cancel CT with `@Version` check & terminal state lock (`CR`/`TEACHER`/`MOD`/`ADMIN`; notifies assigned teacher when cancelled by CR) ✅
+- `POST /api/v1/ct/courses/{id}/follow` — Follow course to receive CT alerts ✅
+- `DELETE /api/v1/ct/courses/{id}/follow` — Unfollow course ✅
 
 ### Messaging & Communities (Member B — Includes Discord RBAC)
-- `GET/POST /api/v1/communities` — Browse or create campus communities
-- `GET /api/v1/communities/{id}` — View community details, channels & member list
-- `POST /api/v1/communities/{id}/channels` — Create text channel (`MANAGE_CHANNELS`)
-- `POST /api/v1/communities/{id}/roles` — Create server role (`MANAGE_ROLES`)
-- `POST /api/v1/communities/{id}/members/{userId}/roles/{roleId}` — Assign server role (`MANAGE_ROLES`)
-- `DELETE /api/v1/communities/{id}/members/{userId}` — Kick member from server (`KICK_MEMBERS`)
-- `POST /api/v1/communities/{id}/bans` — Ban member from server (`BAN_MEMBERS`)
-- `GET/POST /api/v1/conversations/direct` — Open or fetch 1:1 DM
-- `POST /api/v1/conversations/group` — Create group DM (3+ participants)
-- `POST /api/v1/conversations/{id}/members` — Add member to group DM (`ADD_TO_GROUP`)
-- `DELETE /api/v1/conversations/{id}/members/{userId}` — Kick member from group DM (`REMOVE_FROM_GROUP`)
-- `PATCH /api/v1/conversations/{id}/members/{userId}/role` — Promote/demote group admin
-- `POST /api/v1/conversations/{id}/leave` — Voluntarily exit group DM
-- `GET /api/v1/conversations/{id}/messages` — Paginated message history (cursor)
-- `GET /api/v1/conversations/{id}/sync` — Reconnection gap catch-up sync
+Server permission bitmask (`community_roles.permissions`): `SEND_MESSAGES=1`, `MANAGE_CHANNELS=2`, `KICK_MEMBERS=4`, `MANAGE_MESSAGES=8`, `BAN_MEMBERS=16`, `MUTE_MEMBERS=32`, `MANAGE_ROLES=64`, `MANAGE_SERVER=128`. The community owner implicitly holds all bits; role hierarchy (`position`) blocks acting on equal/higher ranks.
+
+- `GET /api/v1/communities?page=&size=` — Browse public communities plus private ones you belong to ✅
+- `POST /api/v1/communities` — Create community (auto-creates default `Member` role and `#general` channel) ✅
+- `GET /api/v1/communities/{id}` — Community details, visible channels, roles, members & your permissions (Member) ✅
+- `POST /api/v1/communities/{id}/join` — Join a public community (blocked if banned) ✅
+- `GET /api/v1/communities/{id}/channels` — List channels visible to you (Member) ✅
+- `POST /api/v1/communities/{id}/channels` — Create public/private text channel (`MANAGE_CHANNELS`) ✅
+- `POST /api/v1/communities/{id}/roles` — Create server role below your rank, only with bits you hold (`MANAGE_ROLES`) ✅
+- `PUT /api/v1/communities/{id}/roles/{roleId}` — Update role name, color, permissions, position (`MANAGE_ROLES`) ✅
+- `POST /api/v1/communities/{id}/members/{userId}/roles/{roleId}` — Assign server role (`MANAGE_ROLES`) ✅
+- `DELETE /api/v1/communities/{id}/members/{userId}` — Kick member from server (`KICK_MEMBERS`) ✅
+- `POST /api/v1/communities/{id}/bans` — Ban member from server (`BAN_MEMBERS`) ✅
+- `DELETE /api/v1/communities/{id}/bans/{userId}` — Lift a ban (`BAN_MEMBERS`) ✅
+- `GET /api/v1/conversations` — Your DMs and group DMs, most recent activity first ✅
+- `POST /api/v1/conversations/direct` — Open or fetch 1:1 DM (`201` new, `200` existing; race-safe) ✅
+- `POST /api/v1/conversations/group` — Create group DM (3–25 participants incl. creator) ✅
+- `GET /api/v1/conversations/{id}` — Conversation details & members (Participant) ✅
+- `PATCH /api/v1/conversations/{id}` — Rename group DM (`GROUP_OWNER` / `GROUP_ADMIN`) ✅
+- `POST /api/v1/conversations/{id}/members` — Add member to group DM (`ADD_TO_GROUP`: owner/admin) ✅
+- `DELETE /api/v1/conversations/{id}/members/{userId}` — Kick member from group DM (`REMOVE_FROM_GROUP`: owner any, admin members only) ✅
+- `PATCH /api/v1/conversations/{id}/members/{userId}/role` — Promote/demote group admin (`GROUP_OWNER`) ✅
+- `POST /api/v1/conversations/{id}/leave` — Voluntarily exit group DM (owner hands over to senior admin/member) ✅
+- `GET /api/v1/conversations/{id}/messages?cursor=&limit=` — Keyset-paginated history (default 30, max 100; page returned oldest-first, pass `nextCursor` for older) ✅
+- `POST /api/v1/conversations/{id}/read-state` — Move last-read marker forward (monotonic) and get remaining `unreadCount` ✅
+- `GET /api/v1/conversations` now includes `unreadCount` per conversation ✅
+- `GET /api/v1/conversations/{id}/sync?afterMessageId=&limit=` — Reconnect gap catch-up: messages strictly newer than `afterMessageId`, oldest first (default 50, max 200, `hasMore`) ✅
+- `GET /api/v1/users/presence?ids=1,2,3` — Presence snapshot (`ONLINE`/`IDLE`/`OFFLINE`, max 200 ids, in-memory) ✅
+- `GET /api/v1/users/search?q=&limit=` — People picker for DMs and group DMs: prefix match on display name (any word), username or roll; only active, verified users; never the caller; no e-mails returned. `q` 2–50 chars, `limit` ≤ 20 ✅
+- Frontend: `/messaging` route — live chat (reconnect backoff + `/sync`, optimistic send, virtualized feed), **New group** dialog (debounced people search, 3–25 people), group info (members + roles, rename for owner/admin), Notify/Mute menu in the chat header, muted icon in the list; `?c=<id>` opens a conversation; demo fixtures via `?data=demo|worst|empty|one|huge` ✅
+
+### Real-Time WebSocket / STOMP Contract (Member B)
+Endpoint: `/ws` (SockJS) or `/ws/websocket` (native WebSocket). Origins follow `ALLOWED_ORIGINS`. Every frame below is authorized server-side; anything not listed is rejected with a STOMP `ERROR`.
+
+| Frame | Destination | Rule / Payload |
+|---|---|---|
+| `CONNECT` | `/ws` | Headers `Authorization: Bearer <jwt>`, `heart-beat: 10000,10000`. Bad/missing token → `ERROR` (`UNAUTHORIZED: ...`) ✅ |
+| `SEND` | `/app/conversations/{id}/messages` | `{ "content": "...", "idempotencyKey": "<uuid>" }` + header `receipt: msg-<uuid>`. Max 2000 chars, 5 frames/s per session; sender taken from JWT ✅ |
+| `RECEIPT` | (to sender) | `receipt-id: msg-<uuid>`, sent only after the DB commit; a retry with the same key is ACKed but not re-broadcast ✅ |
+| `SUBSCRIBE` | `/topic/conversations/{id}` | Members only (`ConversationAccessPolicy`). Receives `ChatMessageDto` ✅ |
+| `SUBSCRIBE` | `/user/queue/errors` | Private rejections: `{ code, message, receiptId }` so the UI can mark that bubble FAILED ✅ |
+| `SEND` / `SUBSCRIBE` | `/app/conversations/{id}/typing`, `/topic/conversations/{id}/typing` | Members only. Client debounces to 1 ping/3 s, server throttles 2 s/user; event `{ conversationId, userId, timestamp }`, receiver clears after 4 s. No DB writes ✅ |
+| `SUBSCRIBE` | `/topic/presence` | Any authenticated user. `{ userId, status: ONLINE\|IDLE\|OFFLINE, timestamp }` on transitions only (multi-tab aware) ✅ |
+| `SEND` | `/app/presence` | `{ "status": "IDLE" \| "ONLINE" }` from tab visibility; affects only the sender's own session ✅ |
+| `SUBSCRIBE` | `/user/queue/notifications` | Own queue only. Pushed by the outbox worker after the inbox row commits: `NotificationDto { id, type: MESSAGE\|MENTION\|TASK_ASSIGNED\|MILESTONE_REACHED\|STUDY_SESSION_SCHEDULED, title, preview, targetType, targetId, createdAt, read }` ✅ |
 
 ### Notification Center (Member B)
-- `GET /api/v1/notifications` — Paginated notification inbox
-- `GET /api/v1/notifications/unread-count` — Real-time unread badge count
-- `POST /api/v1/notifications/{id}/read` — Mark notification read
-- `PUT /api/v1/conversations/{id}/notification-preference` — Set Notify/Mute mode
+- `GET /api/v1/notifications?cursor=&limit=&unreadOnly=` — Own inbox, newest first, keyset paged (default 20, max 50); response includes `nextCursor`, `hasMore` and the inbox-wide `unreadCount` ✅
+- `GET /api/v1/notifications/unread-count` — Badge count `{ unreadCount }` ✅
+- `POST /api/v1/notifications/{id}/read` — Mark one read (idempotent). Someone else's ID → `404` ✅
+- `POST /api/v1/notifications/read-all` — Mark all read → `{ updated, unreadCount: 0 }` ✅
+- `GET /api/v1/notifications/preferences` — All of the caller's saved Notify/Mute choices in one call (mute icons in the conversation list) ✅
+- Frontend: notification **bell** in the app header (every page): unread badge (`99+`, `tabular-nums`), popover inbox with mark-one / mark-all read (optimistic with rollback), click opens the target, live pushes as Sonner toasts, inbox reloaded after every reconnect ✅
+- `GET /api/v1/conversations/{id}/notification-preference` — `{ mode, muteUntil, effectiveMode, defaultMode, explicit }`. Participants only ✅
+- `PUT /api/v1/conversations/{id}/notification-preference` — `{ "mode": "ALL_MESSAGES" | "MENTIONS_ONLY" | "MUTED", "muteUntil": "<ISO-8601>"? }`. `muteUntil` only with `MUTED`, in the future, at most 1 year ahead; omit it to mute until changed. Participants only ✅
+- Defaults when no preference is saved: DMs, group DMs and playgrounds → `ALL_MESSAGES`; channels and study circles → `MENTIONS_ONLY`. A mute is judged at the message's send time, so nothing suppressed is replayed after unmuting.
+- Outbox consumer: `MESSAGE_CREATED` (written by `MessageService.send` in the same transaction as the message), plus Member C's `TASK_ASSIGNED`, `MILESTONE_REACHED` and `STUDY_SESSION_SCHEDULED`. CT Hub events are left for their own consumer. Toggle with `OUTBOX_WORKER_ENABLED` (default `true`) ✅
 
 ### Contest & Challenge Board (Member C)
-- `GET /api/v1/opportunities` — Browse contests (sorted by `deadline` or `recent`)
-- `POST /api/v1/opportunities` — Submit opportunity listing
-- `POST /api/v1/opportunities/{id}/bookmark` — Bookmark opportunity
-- `POST /api/v1/opportunities/{id}/playgrounds` — Link contest to Playground
+- `GET /api/v1/opportunities` — Ranked, paged browse. Params: `strategy` (`deadline` default, or `recent`), `category` (`PROGRAMMING_CONTEST`, `HACKATHON`, `ROBOTICS`, `RESEARCH`, `CASE_COMPETITION`), `mode` (`ONLINE`, `ON_SITE`, `HYBRID`), `status` (`UNVERIFIED`, `VERIFIED`), `deadlineBefore` (ISO-8601), `q` (title/organizer search), `bookmarkedOnly`, `page`, `size` (max 50)
+- `POST /api/v1/opportunities` — Submit opportunity listing (stored `UNVERIFIED`, returns `201`)
+- `GET /api/v1/opportunities/{id}` — Detail with eligibility, official source link, submitter, `bookmarked`, `bookmarkCount`
+- `POST /api/v1/opportunities/{id}/bookmark` — Bookmark opportunity (idempotent)
+- `DELETE /api/v1/opportunities/{id}/bookmark` — Remove bookmark (idempotent)
+- `POST /api/v1/opportunities/{id}/verify` — Verify listing (`ROLE_MODERATOR` / `ROLE_ADMIN`)
+- `POST /api/v1/opportunities/{id}/playgrounds` — Form a team for the contest. Body `{}` creates a PUBLIC "`<title>` Team" playground (caller becomes `LEAD`); `{"newPlayground": {...}}` creates one with those details; `{"playgroundId": n}` links an existing playground (`LEAD` only). `201` when newly linked, `200` if it already was
+- `GET /api/v1/opportunities/{id}/playgrounds` — Teams formed for the contest that the caller can see (`PUBLIC`, or `PRIVATE` ones they belong to)
 
 ### Project Playgrounds & Study Circles (Member C)
-- `GET/POST /api/v1/playgrounds` — List or create project playgrounds (RBAC: `LEAD`, `CONTRIBUTOR`, `VIEWER`)
-- `GET/POST /api/v1/playgrounds/{id}/tasks` — View or create Kanban tasks
-- `PATCH /api/v1/playgrounds/{id}/tasks/{taskId}` — Move/update task (with `@Version` conflict detection)
-- `GET/POST /api/v1/study-circles` — Browse or create peer study circles (`HOST`, `ATTENDEE`)
-- `GET/POST /api/v1/announcements` — Browse or publish Campus Pulse notices
+- `GET /api/v1/playgrounds` — "My playgrounds" with `myRole` and `memberCount`
+- `POST /api/v1/playgrounds` — Create a playground (`title`, `problemStatement`, `tags` (max 8), `visibility` `PUBLIC`/`PRIVATE`, `repoUrl`, `demoUrl`); the creator becomes `LEAD`; returns `201`
+- `GET /api/v1/playgrounds/{id}` — Workspace header: members, per-column task counts, `linkedOpportunities`, `version` (members; anyone for `PUBLIC`; a `PRIVATE` playground is `404` to non-members)
+- `PATCH /api/v1/playgrounds/{id}` — Edit metadata / `status` (`PLANNING`, `IN_PROGRESS`, `COMPLETED`, `ARCHIVED`); `LEAD` only; requires `expectedVersion` (stale: `409`)
+- `POST /api/v1/playgrounds/{id}/members` — Invite a student as `LEAD` / `CONTRIBUTOR` / `VIEWER` (`LEAD` only; already a member: `409`)
+- `POST /api/v1/playgrounds/{id}/chat` — Team chat on the shared conversation engine: creates the `PLAYGROUND` conversation on first use (`201`), returns it afterwards (`200`); open it at `/messaging?c={conversationId}`. Members only; VIEWERs and archived playgrounds are read-only in chat
+- `POST /api/v1/study-circles/{id}/chat` — The same for a circle's `STUDY_CIRCLE` conversation (members read and post)
+- `GET /api/v1/playgrounds/{id}/tasks` — Kanban board: 5 ordered columns (`BACKLOG`, `TODO`, `IN_PROGRESS`, `REVIEW`, `DONE`) with card `position`, `assignee`, `version`
+- `POST /api/v1/playgrounds/{id}/tasks` — Create a task (`LEAD` / `CONTRIBUTOR`; `status` default `BACKLOG`, `priority` `LOW`..`CRITICAL` default `MEDIUM`, `assigneeId`, `dueDate`)
+- `GET /api/v1/playgrounds/{id}/tasks/{taskId}` — Task detail
+- `PATCH /api/v1/playgrounds/{id}/tasks/{taskId}` — Move / assign / edit a task; requires `expectedVersion`; `clearAssignee`, `clearDueDate`; stale or concurrent change: `409 Conflict`
+- `DELETE /api/v1/playgrounds/{id}/tasks/{taskId}?expectedVersion=n` — Delete a task (`204`; stale version: `409`)
+- `GET/POST /api/v1/playgrounds/{id}/milestones` — Project timeline, soonest first, with derived `overdue`
+- `PATCH /api/v1/playgrounds/{id}/milestones/{milestoneId}` — `{"status": "COMPLETED"}` marks it reached (idempotent; records `completedAt` / `completedBy`), `"PENDING"` reopens it
+- `GET/POST /api/v1/playgrounds/{id}/decisions` — Append-only decision log, newest first
+- Writes to an `ARCHIVED` playground return `409` until a lead reopens it
+- Outbox events written in the same transaction as the change: `TASK_ASSIGNED` (card created for / handed to someone else) and `MILESTONE_REACHED` (once per completion, to every other member)
+
+### Study Circles (Member C)
+- `GET /api/v1/study-circles` — Directory, newest first. Params: `courseOfferingId`, `q` (name search), `mine`, `page`, `size` (max 50). Cards carry `course`, `memberCount`, `myRole`, `nextSessionAt`
+- `POST /api/v1/study-circles` — Create a circle (`name`, `description`, optional `courseOfferingId` from the CT Hub catalog); the creator becomes `HOST`; returns `201`
+- `GET /api/v1/study-circles/{id}` — Circle page: course, creator, members, `resourceCount`; `nextSession` for members only
+- `POST /api/v1/study-circles/{id}/join` — Join as `ATTENDEE` (`201`; already a member: `200`, idempotent)
+- `GET /api/v1/study-circles/{id}/sessions` — Upcoming sessions (including one in progress); `includePast=true` for history. Members only
+- `POST /api/v1/study-circles/{id}/sessions` — Schedule (`title`, `scheduledAt` ISO-8601 in the future, `durationMinutes` 15-480 default 60, `agenda`, `locationOrLink`). Times are UTC; overlapping another session of the circle is `409`. Writes `STUDY_SESSION_SCHEDULED` to the outbox. Members only
+- `GET/POST /api/v1/study-circles/{id}/resources` — Shared links (`title`, http(s) `url`, `category` `NOTES` / `QUESTION_BANK` / `SLIDES` / `RECORDING`), newest first. Members only
+- `GET/POST /api/v1/study-circles/{id}/revision-items` — Shared revision checklist, oldest first (`title` up to 200 characters). Members only
+- `PATCH /api/v1/study-circles/{id}/revision-items/{itemId}` — `{"done": true}` ticks a topic (records `completedBy` / `completedAt`; ticking again keeps the first tick), `false` unticks it. Members only; an item from another circle is `404`
+
+### Campus Pulse (Member C)
+- `GET /api/v1/announcements` — Feed, newest first. Params: `category` (`SEMINAR`, `CLUB`, `ACADEMIC`, `CAREER`), `organization` (case-insensitive), `department`, `yearTerm`, `batch` (My Batch scope: that batch's notices plus department-wide and campus-wide ones), `page`, `size` (max 50). Each notice carries `authorRole` (`STAFF` / `CR`) and its `targetDepartment` / `targetYearTerm` / `targetBatch` (null = everyone)
+- `GET /api/v1/announcements/{id}` — One notice
+- `POST /api/v1/announcements` — Publish (`organization`, `category`, `title`, `body`, `sourceUrl`, optional `targetYearTerm`, `targetDepartment`, `targetBatch`). `ROLE_CR` / `ROLE_TEACHER` / `ROLE_MODERATOR` / `ROLE_ADMIN`; students get `403`. A CR posts batch notices only: own department (`403` otherwise) and a Year-Term (`400` without)
+
+### Academic Project Hub (Member C)
+- `GET /api/v1/course-projects` — Projects in due order. Params: `department`, `yearTerm`, `batch` (matched on the batch the project targets, never the course's department, so CSE 1-1 sees its EEE 1108 project), `courseId`, `status`, `teacherId`, `from`, `to`
+- `GET /api/v1/course-projects/{id}` — Project with its audit history and linked playground title
+- `POST /api/v1/course-projects` — Propose (`courseOfferingId`, `teacherId`, `title`, `dueAt`, `demoRoom`, team size, links, `targetDepartment` / `targetYearTerm` / `targetBatch`, `linkedPlaygroundId`). `ROLE_CR` / `ROLE_TEACHER` / `ROLE_MODERATOR` / `ROLE_ADMIN`; a CR may only target their own department (`403`)
+- `POST /api/v1/course-projects/{id}/verify` — Approve (assigned teacher, moderator or admin); `{expectedVersion, note}`
+- `POST /api/v1/course-projects/{id}/reschedule` / `/cancel` — `{newDueAt, reason, demoRoom, expectedVersion}` / `{reason, expectedVersion}`; CR of the target department, assigned teacher, moderator or admin
+- `PATCH /api/v1/course-projects/{id}/links` — `submissionLink`, `submittedListLink` (`""` clears), `linkedPlaygroundId` (a playground you are LEAD / CONTRIBUTOR of) or `unlinkPlayground`; `expectedVersion` required
+- Stale `expectedVersion` or an illegal transition (approving twice, touching a cancelled project) is `409`. Lifecycle changes write `PROJECT_*` outbox events; deadlines appear on `GET /api/v1/calendar/events?types=PROJECT`
+
+### Assignment Hub & Presentation Hub (Member B)
+- `GET /api/v1/coursework?type=ASSIGNMENT|PRESENTATION` — Items in due order. Params: `department`, `yearTerm`, `batch` (matched on the batch the item targets, never the course's department, so CSE 1-1 sees its EEE 1107 assignment and EEE does not), `courseId`, `status`, `teacherId`, `from`, `to` ✅
+- `GET /api/v1/coursework/{id}` — Item with its audit history ✅
+- `POST /api/v1/coursework` — Propose (`workType`, `courseOfferingId`, `teacherId`, `title`, `dueAt`, `locationOrRoom`, `submissionLink`, `submittedListLink`, `targetDepartment` / `targetYearTerm` / `targetBatch`). `ROLE_CR` / `ROLE_TEACHER` / `ROLE_MODERATOR` / `ROLE_ADMIN`; a CR may pick any department's course but only target their own (`403`) ✅
+- `POST /api/v1/coursework/{id}/verify` — Approve (assigned teacher, moderator or admin); `{expectedVersion, note}` ✅
+- `POST /api/v1/coursework/{id}/reschedule` / `/cancel` — `{newDueAt, reason, locationOrRoom, expectedVersion}` / `{reason, expectedVersion}`; CR of the target department, assigned teacher, moderator or admin. A CR rescheduling notifies the assigned teacher ✅
+- `PATCH /api/v1/coursework/{id}/links` — `submissionLink`, `submittedListLink` (`""` clears; only `http(s)://`, also enforced by DB CHECKs); `expectedVersion` required ✅
+- Stale `expectedVersion` or an illegal transition is `409`. Lifecycle changes write `COURSEWORK_*` outbox events (bell entries open `/assignments?focus=` or `/presentations?focus=`); deadlines appear on `GET /api/v1/calendar/events?types=ASSIGNMENT,PRESENTATION` ✅
 
 ---
 
@@ -282,7 +381,7 @@ KUETcord enforces rigorous testing across 11 distinct software testing disciplin
 | **5. Concurrency Testing** | Optimistic locking `@Version` (HTTP 409), Outbox `SKIP LOCKED`, Idempotency | JUnit 5 `CountDownLatch` | `mvn verify -Dtest=*ConcurrencyTest` |
 | **6. Resilience & Chaos** | Dead-socket eviction (25s), Reconnect `/sync` catch-up | DevTools network throttler | `mvn test -Dtest=*ResilienceTest` |
 | **7. Security & Pen-Test** | Domain gate evasion, Google OIDC tampering, IDOR, Burst rate-limit (429) | MockMvc Security, OWASP ZAP | `mvn test -Dtest=*SecurityTest` |
-| **8. Performance & Load** | Cursor chat pagination, CT queries, Kanban task read/writes | k6, `EXPLAIN ANALYZE` | `k6 run tests/load/k6_chat_pagination.js` |
+| **8. Performance & Load** | Cursor chat pagination, `/sync`, notification inbox, CT queries, Kanban task read/writes | k6, `EXPLAIN ANALYZE` | `k6 run -e CONVERSATION_ID=<id> tests/load/k6_chat_pagination.js` (CI: `load-chat.yml`) |
 | **9. Visual & Adversarial** | `break-ui` (2,000-char unbroken strings, empty states), A11y | Axe-core, Storybook, Vitest | `npm run test -- break-ui` |
 | **10. End-to-End (E2E)** | Cross-module user journeys (A $\rightarrow$ B $\rightarrow$ C) | Playwright / Demo Scripts | `npm run test:e2e` |
 | **11. Post-Deploy Smoke** | Actuator health probes on live deployment | cURL, GitHub Actions | `curl -f https://${HOST}/actuator/health` |
@@ -327,8 +426,8 @@ All tools, databases, and deployment targets operate with **$0.00 monetary cost*
    - Complete step-by-step reproduction instructions documented below.
 3. **Monitoring & Observability for Bonus Marks (10 Marks - $0.00 / Month):**
    - **Spring Boot Actuator (2m):** Exposing `/actuator/health`, `/actuator/info`, `/actuator/prometheus` natively over HTTPS for $0 cloud cost.
-   - **Prometheus (4m):** Local container in `docker-compose.yml` (`:9090`) scraping `/actuator/prometheus` from both local and live cloud deployments.
-   - **Grafana (4m):** Local container in `docker-compose.yml` (`:3000`) visualizing JVM heap, RPS, p95 latency, and active WebSocket connections during the live demonstration.
+   - **Prometheus (4m):** Local container in `docker-compose.yml` (`:9090`) configured via [`monitoring/prometheus/prometheus.yml`](./monitoring/prometheus/prometheus.yml) to scrape `/actuator/prometheus` from both Docker (`backend:8080`) and native (`host.docker.internal:8080`) runs.
+   - **Grafana (4m):** Local container in `docker-compose.yml` (`:3000`) auto-provisioned via [`monitoring/grafana/provisioning/`](./monitoring/grafana/provisioning/) and [`monitoring/grafana/dashboards/kuetcord-observability.json`](./monitoring/grafana/dashboards/kuetcord-observability.json) visualizing JVM heap, RSS memory, HTTP RPS, p95/p99 latency histograms, GC pauses, and HikariCP pools.
 4. **Zero Paid Cloud Add-Ons Principle:**
    - No paid Redis or Kafka clusters: Handled via PostgreSQL Transactional Outbox (`SKIP LOCKED`) and in-memory Caffeine L1 caching.
    - No paid transactional email: Handled via free Gmail SMTP (500 emails/day) or Mailpit locally.
@@ -356,7 +455,8 @@ Inspired by **Discord's Engineering Case Study on Scaling Communities (*Guilds*)
 | **App / Concurrency** | **Bulkhead Thread-Pool Isolation** | Isolated executors: `ws-inbound`, `ws-outbound`, `fanout-worker`, `outbox-worker` | Heavy notification processing cannot starve HTTP login or WebSocket heartbeat ping threads |
 | **Storage (DB)** | **Keyset Seek Cursor Pagination** | `WHERE id < :cursor ORDER BY id DESC LIMIT 30` over index `(conversation_id, id DESC)` | $O(\log N)$ direct B-Tree traversal ($< 2\text{ms}$) vs $O(N)$ `OFFSET` table scan ($> 800\text{ms}$) |
 | **Storage (DB)** | **JDBC Statement Batching** | `reWriteBatchedInserts=true`, `hibernate.jdbc.batch_size=50` | Reduces database round trips by $98\%$; 200 notifications insert in 4 batched queries |
-| **Storage (DB)** | **Outbox Chunk Polling** | `SELECT ... FOR UPDATE SKIP LOCKED LIMIT 50` | Lock-free worker polling; eliminates transaction deadlocks between worker threads |
+| **Storage (DB)** | **Single-Statement Fan-In** | Notification worker inserts every recipient of an event with one `INSERT ... SELECT FROM unnest(arrays) ON CONFLICT DO NOTHING RETURNING` | 1 round trip per event regardless of recipient count; `RETURNING` only new rows, so replays never double-push |
+| **Storage (DB)** | **Outbox Chunk Polling** | `SELECT ... FOR UPDATE SKIP LOCKED LIMIT 50` inside a claim `UPDATE` that leases rows (`PROCESSING` + 30 s lease); each event then commits in its own transaction | Workers never wait on each other's locks; a crashed worker's rows are re-claimed after the lease; retries back off 2^n s and dead-letter after 5 attempts |
 | **App / ORM** | **Hibernate Dirty-Checking Bypass** | Class-level `@Transactional(readOnly = true)` | Sets `FlushMode.MANUAL`; skips hydration snapshots and dirty-checking, cutting heap by $40\%$ |
 | **App / ORM** | **Direct DTO Projections** | JPQL `SELECT new com.kuetcord.dto.TaskCardDto(...)` | Streams JDBC ResultSets directly to record DTOs; prevents JPA $N+1$ and proxy overhead |
 | **In-Memory** | **Caffeine L1 Cache** | In-memory cache for courses (60m), roles (30m), permissions (2m) | $85\%$ cache hit ratio; cuts chat authorization overhead from $3.5\text{ms}$ to $< 0.05\text{ms}$ ($50\mu\text{s}$) |

@@ -608,3 +608,42 @@ npm run test -- AppShell.test.tsx CtCard.test.tsx
   2. How JPA `@Version` prevents lost updates at the SQL level (`UPDATE ... WHERE version = :oldVersion`).
   3. Why the State Pattern was preferred over boolean flags for the CT lifecycle.
 
+
+---
+
+## 11. Phase 7 Expansion — My Account, Admin/Mod CRUD, Role-Friendly Auth, Year–Term (`1-1`..`4-2`) & CT Exam Room
+
+> **Branch:** `feature/account-admin-and-ct-room` (targeting **`develop`** — never push directly to `main` or `develop`)  
+> **Flyway Migrations Owned by Member A:** `V16__account_admin_year_term_and_ct_room.sql`, `V19__term_hub_and_target_department.sql`, `V20__term_final_schedule_rooms.sql`, `V21__labtest_and_quiz_hubs.sql` *(leaving `V17` reserved for Member B and `V18` reserved for Member C)*
+
+### 11.1 Scope Owned by Member A
+1. **Shared Canonical `YearTerm` Contract (`1-1`..`4-2`):**
+   - Values: `'1-1'` (`1st Year, 1st Term`) through `'4-2'` (`4th Year, 2nd Term`).
+   - Added to `users.year_term`, `course_offerings.year_term` (backfilled from `semester` with composite index `idx_courses_dept_year_term`), and exposed in `UserSummaryDto` & `CourseOfferingDto` for Members B & C.
+2. **My Account Page (`/account` — `AccountPage.tsx` & `/api/v1/me`):**
+   - `PATCH /api/v1/me`: edit `displayName`, `username`, `department`, `batch`, `yearTerm`, `rollNumber`, `bio`, and `avatarUrl`.
+   - **`$0.00` Free-Tier Profile Picture:** Client-side HTML5 `<canvas>` `128x128` WebP compression (`<= 24 KB` Data URI or `https://` URL, validated by `@ValidAvatar`, rejecting `svg+xml`/`javascript:`). Survives Render container restarts with zero paid S3/Cloudinary storage.
+   - `POST /api/v1/me/password`: verify `currentPassword` (unless OAuth-only account setting initial password) and update BCrypt (cost 12) `password_hash`.
+3. **Role-Friendly Institutional Auth (`/auth` — `AuthPage.tsx`):**
+   - Welcoming copy and live role-detection badge for **Students (`@stud.kuet.ac.bd`)**, **Teachers (`@<dept>.kuet.ac.bd` / `@kuet.ac.bd`)**, **CRs**, **Moderators**, and **Admins**.
+   - Adaptive registration fields (`Year–Term`, `Batch`, `Roll No.` for students; `Department` & `Designation/Bio` for faculty), plus password show/hide toggle.
+4. **Admin & Moderator Governance Console (`/admin` — `AdminConsolePage.tsx` & `/api/v1/admin/**`):**
+   - Guarded by `@PreAuthorize("hasAnyRole('ADMIN','MODERATOR')")` (only `ROLE_ADMIN` can grant/revoke `ROLE_ADMIN`).
+   - **Courses Full CRUD:** `GET`, `POST`, `PUT /{id}`, `DELETE /{id}` under `/api/v1/admin/courses` with automatic `CourseCatalogCacheService.evictAll()`.
+   - **Direct Teacher Provisioning & User Full CRUD:** `POST /api/v1/admin/users/teachers` (creates pre-verified `ACTIVE` `ROLE_TEACHER` accounts immediately without waiting for email verification), plus `GET`, `POST`, `PUT /{id}` (roles, status, yearTerm, password reset), and `DELETE /{id}` under `/api/v1/admin/users`.
+5. **CT Hub Upgrades (`/ct-hub`):**
+   - Add `exam_room VARCHAR(100)` and `target_batch VARCHAR(20)` on `ct_events`; expose in `CreateCtEventRequest`, `RescheduleCtEventRequest`, `CtEventCard.tsx` (`MapPin` badge), and `CtHubEventHandler` notification previews.
+   - Default **"My Batch (`e.g. 3-1 · CSE`)"** filter **active by default** for students with `yearTerm` set (1-click toggle to `"All Terms"`), plus explicit `Year–Term` selector when CRs/Teachers/Mods/Admins propose CTs.
+6. **`<AppShell />` Navigation Slots Ready for Members B & C:**
+   - Expose sidebar entries & placeholder/ready route wiring for `/account`, `/admin` (Mod/Admin only), `/assignments` (Member B), `/presentations` (Member B), and `/course-projects` (Member C).
+7. **Academic Calendar Tab (`/calendar` — Wave 1B, branch `feature/calendar-academic-hub`):**
+   - Backend SPI: `CalendarEventType` (`CT`, `TERM_FINAL`, `LABTEST`, `QUIZ`, `ASSIGNMENT`, `PRESENTATION`, `PROJECT`), `CalendarEventDto`, `CalendarEventProvider` interface, `CtCalendarEventProvider` (projects `CT`, `LABTEST`, and `QUIZ` events to `/ct-hub`, `/labtest-hub`, and `/quiz-hub`), `TermFinalCalendarEventProvider`, `CalendarService`, and `GET /api/v1/calendar/events?from=&to=&types=&yearTerm=&department=&batch=`.
+   - Frontend (`CalendarPage.tsx`): Google Calendar (web) style **Month / Week / Schedule** views with color-coded checkboxes (`Class Tests (CT)`, `Lab Tests`, `Quizzes`, `Assignments`, `Presentations`, `Project Showcase`, `Term Finals`), default-active **"My Batch (`Year–Term`)"** + own-Department filter, `+N more` day overflow, and event detail popover with room & submission links.
+8. **Term Hub & Cross-Department `target_department` Contract (`V19__term_hub_and_target_department.sql` & `V20__term_final_schedule_rooms.sql`):**
+   - **Cross-Department Rule (Mandatory Platform-Wide):** A KUET student often takes courses offered by another department (e.g., a **CSE 1-1** student taking **`EEE 1107`**). Therefore `ct_events` stores `target_department VARCHAR(16)` and `target_year_term VARCHAR(10)` (backfilled from `course_offerings`), and all queries/filters (`GET /api/v1/ct/events?department=CSE&yearTerm=1-1`, `CtCalendarEventProvider`) filter by `target_department` + `target_year_term` rather than `course_offerings.department`. UI displays a `Cross-Dept` badge whenever `courseDepartment != targetDepartment`.
+   - **CR Own-Department Constraint:** CRs (`ROLE_CR` without `ROLE_ADMIN`/`ROLE_MODERATOR`) may pick courses from **any** KUET department, but can only create/update/delete schedules whose `target_department` matches their own `user.department` (403 Forbidden otherwise). Admins and Moderators can manage all departments.
+   - **Term Hub (`/term-hub` & `/api/v1/term-finals`):** `term_final_schedules` (Title, `target_department`, `year_term`, `batch`, `session`, shared `exam_start_time` / `exam_end_time`, plus central roll-range `exam_room` & `room_allocations_json` in `V20`) and `term_final_entries` (`exam_date` with auto-calculated `dayOfWeek`, optional `course_offering_id` across all depts or manual `course_code`/`course_title`, optional per-exam `exam_room` override), synced live to `/calendar` via `TermFinalCalendarEventProvider` (`CalendarEventType.TERM_FINAL`).
+9. **Labtest Hub (`/labtest-hub`) & Quiz Hub (`/quiz-hub`) (`V21__labtest_and_quiz_hubs.sql`):**
+   - Adds `assessment_type VARCHAR(20) NOT NULL DEFAULT 'CT'` (`CT`, `LABTEST`, `QUIZ`) with index `idx_ct_events_assessment_type` on `ct_events`.
+   - `GET /api/v1/ct/events?assessmentType=LABTEST|QUIZ|CT&department=&yearTerm=` and `POST /api/v1/ct/events` (`assessmentType` field, defaulting to `CT`) reuse the full CT approval workflow, combined teachers (`teacherId` + `coTeacherId`), roll-range room allocations, cross-department `targetDepartment` / `targetYearTerm`, and CR own-department RBAC.
+   - `CtCalendarEventProvider` maps `AssessmentType.LABTEST` -> `CalendarEventType.LABTEST` (`hubPath: /labtest-hub`) and `AssessmentType.QUIZ` -> `CalendarEventType.QUIZ` (`hubPath: /quiz-hub`), synced automatically into `/calendar` with color-coded `Lab Tests` and `Quizzes` category toggles.
