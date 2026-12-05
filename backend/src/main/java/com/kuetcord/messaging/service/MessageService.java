@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -73,7 +74,7 @@ public class MessageService {
         // Fast path for retries: no insert attempt, no extra index contention.
         var existing = messageRepository.findByConversationIdAndSenderIdAndIdempotencyKey(conversationId, senderId, idempotencyKey);
         if (existing.isPresent()) {
-            return new SendResult(toDto(existing.get(), senderName(senderId)), false);
+            return new SendResult(toDto(existing.get(), senderUser(senderId)), false);
         }
 
         boolean created = messageRepository.insertIfAbsent(conversationId, senderId, content, idempotencyKey) == 1;
@@ -85,7 +86,7 @@ public class MessageService {
             conversationRepository.touch(conversationId, Instant.now());
             publishCreated(message, mentioned);
         }
-        return new SendResult(toDto(message, senderName(senderId)), created);
+        return new SendResult(toDto(message, senderUser(senderId)), created);
     }
 
     /**
@@ -102,8 +103,8 @@ public class MessageService {
         List<Message> page = new ArrayList<>(hasMore ? newestFirst.subList(0, pageSize) : newestFirst);
         Collections.reverse(page);
 
-        Map<Long, String> names = senderNames(page.stream().map(Message::getSenderId).collect(Collectors.toSet()));
-        List<ChatMessageDto> dtos = page.stream().map(m -> toDto(m, names.get(m.getSenderId()))).toList();
+        Map<Long, User> senders = senderUsers(page.stream().map(Message::getSenderId).collect(Collectors.toSet()));
+        List<ChatMessageDto> dtos = page.stream().map(m -> toDto(m, senders.get(m.getSenderId()))).toList();
         Long nextCursor = hasMore && !page.isEmpty() ? page.get(0).getId() : null;
         return new MessagePageDto(conversationId, dtos, nextCursor, hasMore);
     }
@@ -123,9 +124,9 @@ public class MessageService {
         boolean hasMore = found.size() > pageSize;
         List<Message> page = hasMore ? found.subList(0, pageSize) : found;
 
-        Map<Long, String> names = senderNames(page.stream().map(Message::getSenderId).collect(Collectors.toSet()));
+        Map<Long, User> senders = senderUsers(page.stream().map(Message::getSenderId).collect(Collectors.toSet()));
         return new SyncResponseDto(conversationId,
-                page.stream().map(m -> toDto(m, names.get(m.getSenderId()))).toList(),
+                page.stream().map(m -> toDto(m, senders.get(m.getSenderId()))).toList(),
                 hasMore);
     }
 
@@ -215,22 +216,34 @@ public class MessageService {
         }
     }
 
-    private String senderName(Long senderId) {
-        return userRepository.findById(senderId).map(User::getDisplayName).orElse(null);
+    private User senderUser(Long senderId) {
+        return userRepository.findById(senderId).orElse(null);
     }
 
-    private Map<Long, String> senderNames(Set<Long> ids) {
+    private Map<Long, User> senderUsers(Set<Long> ids) {
         if (ids.isEmpty()) {
             return Map.of();
         }
         return userRepository.findAllById(ids).stream()
-                .collect(Collectors.toMap(User::getId, User::getDisplayName, (a, b) -> a));
+                .collect(Collectors.toMap(User::getId, Function.identity(), (a, b) -> a));
+    }
+
+    static ChatMessageDto toDto(Message message, User sender) {
+        return toDto(
+                message,
+                sender != null ? sender.getDisplayName() : null,
+                sender != null ? sender.getAvatarUrl() : null
+        );
     }
 
     static ChatMessageDto toDto(Message message, String senderName) {
+        return toDto(message, senderName, null);
+    }
+
+    static ChatMessageDto toDto(Message message, String senderName, String senderAvatarUrl) {
         boolean deleted = message.getDeletedAt() != null;
         return new ChatMessageDto(message.getId(), message.getConversationId(), message.getSenderId(), senderName,
-                deleted ? null : message.getContent(), message.getIdempotencyKey(),
+                senderAvatarUrl, deleted ? null : message.getContent(), message.getIdempotencyKey(),
                 message.getCreatedAt(), message.getEditedAt(), deleted);
     }
 }

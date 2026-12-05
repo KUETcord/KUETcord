@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Check, Loader2, Search, Users, X } from 'lucide-react';
 import { ApiError } from '../../lib/api';
-import { cn, getInitials, pluralize } from '../../lib/format';
+import { cn, pluralize } from '../../lib/format';
+import { UserAvatar } from '../common/UserAvatar';
 import type { UserSearchResult } from '../../types/notifications';
 
 /** Matches ConversationService: 3-25 participants including the creator. */
@@ -201,9 +202,11 @@ export function CreateGroupDialog({ open, onOpenChange, searchUsers, createGroup
                               isSelected ? 'bg-emerald-500/10' : 'hover:bg-slate-800/70',
                             )}
                           >
-                            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 text-[11px] font-semibold text-slate-300 shrink-0">
-                              {getInitials(user.displayName)}
-                            </span>
+                            <UserAvatar
+                              name={user.displayName}
+                              avatarUrl={user.avatarUrl}
+                              className="h-8 w-8 bg-slate-800 text-[11px] text-slate-300"
+                            />
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-sm text-slate-100" title={user.displayName}>
                                 {user.displayName}

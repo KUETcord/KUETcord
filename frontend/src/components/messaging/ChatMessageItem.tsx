@@ -1,7 +1,8 @@
 import { memo, type ReactNode } from 'react';
 import { Link, useInRouterContext } from 'react-router-dom';
 import { AlertCircle, Check, Loader2, RotateCw } from 'lucide-react';
-import { cn, formatExactDateTime, getInitials } from '../../lib/format';
+import { cn, formatExactDateTime } from '../../lib/format';
+import { UserAvatar } from '../common/UserAvatar';
 import type { ChatMessage } from '../../lib/chat/messageStore';
 
 const timeFormat = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -34,6 +35,7 @@ interface Props {
   grouped: boolean;
   onRetry: (clientKey: string) => void;
   currentUsername?: string | null;
+  currentUserAvatarUrl?: string | null;
   /**
    * When provided (DIRECT and GROUP_DM conversations), only usernames in this set render
    * as clickable mention pills; any other `@token` renders as plain text.
@@ -113,9 +115,11 @@ export const ChatMessageItem = memo(function ChatMessageItem({
   grouped,
   onRetry,
   currentUsername,
+  currentUserAvatarUrl,
   allowedMentionUsernames,
 }: Props) {
   const name = message.senderName ?? 'Unknown student';
+  const avatarUrl = message.senderAvatarUrl ?? (isOwn ? currentUserAvatarUrl : null) ?? null;
   const time = timeFormat.format(new Date(message.createdAt));
   const profilePath = `/users/${message.senderId}`;
 
@@ -132,13 +136,20 @@ export const ChatMessageItem = memo(function ChatMessageItem({
           to={profilePath}
           aria-label={`View ${name}'s profile`}
           className={cn(
-            'flex h-8 w-8 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold transition-colors duration-100',
-            isOwn
-              ? 'border-emerald-500/30 bg-emerald-600/25 text-emerald-300 hover:bg-emerald-600/35'
-              : 'border-slate-700 bg-slate-800 text-slate-300 hover:border-slate-500 hover:text-white',
+            'inline-flex h-8 w-8 shrink-0 overflow-hidden rounded-full transition-opacity duration-100 hover:opacity-90',
+            isOwn ? 'ring-1 ring-emerald-500/30' : 'ring-1 ring-slate-700 hover:ring-slate-500',
           )}
         >
-          {getInitials(name)}
+          <UserAvatar
+            name={name}
+            avatarUrl={avatarUrl}
+            className={cn(
+              'h-8 w-8 border text-[11px] transition-colors duration-100',
+              isOwn
+                ? 'border-emerald-500/30 bg-emerald-600/25 text-emerald-300'
+                : 'border-slate-700 bg-slate-800 text-slate-300',
+            )}
+          />
         </ProfileLink>
       )}
 

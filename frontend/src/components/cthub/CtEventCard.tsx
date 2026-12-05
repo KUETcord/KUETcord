@@ -14,7 +14,8 @@ import {
   UserCheck,
   XCircle,
 } from 'lucide-react';
-import { cn, formatExactDateTime, formatSmartTimestamp, getInitials } from '../../lib/format';
+import { cn, formatExactDateTime, formatSmartTimestamp } from '../../lib/format';
+import { UserAvatar } from '../common/UserAvatar';
 import type { CtEventSummary, GlobalRole, RoomAllocation } from '../../types/domain';
 import { CtStatusBadge } from './CtStatusBadge';
 
@@ -263,12 +264,11 @@ export function CtEventCard({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-3 text-xs text-slate-400">
             <div className="flex min-w-0 items-center gap-2">
-              <span
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-800 text-[10px] font-semibold text-slate-200"
-                aria-hidden="true"
-              >
-                {getInitials(event.submittedByName)}
-              </span>
+              <UserAvatar
+                name={event.submittedByName}
+                avatarUrl={event.submittedByAvatarUrl}
+                className="h-7 w-7 bg-slate-800 text-[10px] text-slate-200"
+              />
               <span className="truncate" title={event.submittedByName}>
                 Proposed by <strong className="font-medium text-slate-200">{event.submittedByName}</strong>
               </span>

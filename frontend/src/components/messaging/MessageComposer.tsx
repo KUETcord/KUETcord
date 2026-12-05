@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { SendHorizontal } from 'lucide-react';
-import { cn, getInitials } from '../../lib/format';
+import { cn } from '../../lib/format';
+import { UserAvatar } from '../common/UserAvatar';
 import type { ConversationMember } from '../../types/messaging';
 import type { UserSearchResult } from '../../types/notifications';
 
@@ -77,7 +78,7 @@ export function MessageComposer({
         username: m.username,
         department: null,
         batch: null,
-        avatarUrl: null,
+        avatarUrl: m.avatarUrl ?? null,
       }));
   }, [mention, mentionableMembers, currentUserId]);
 
@@ -207,9 +208,11 @@ export function MessageComposer({
                   active ? 'bg-emerald-500/15 text-white' : 'text-slate-200 hover:bg-slate-800/80',
                 )}
               >
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-700 bg-slate-800 text-[11px] font-semibold text-slate-200">
-                  {getInitials(user.displayName)}
-                </span>
+                <UserAvatar
+                  name={user.displayName}
+                  avatarUrl={user.avatarUrl}
+                  className="h-7 w-7 border border-slate-700 bg-slate-800 text-[11px] text-slate-200"
+                />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-white">{user.displayName}</span>
                   <span className="block truncate text-xs text-slate-400">@{user.username}</span>
