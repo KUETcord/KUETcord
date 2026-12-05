@@ -1,23 +1,29 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Briefcase, CalendarDays, ExternalLink, Loader2, Rocket, Users } from 'lucide-react';
+import { ArrowLeft, Briefcase, CalendarDays, ExternalLink, Loader2, Rocket, ShieldCheck, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { BookmarkButton } from '../components/opportunities/BookmarkButton';
 import { CategoryPill, DeadlinePill, VerifiedPill } from '../components/opportunities/OpportunityBadges';
+import { useAuth } from '../context/AuthContext';
 import { errorMessage, useCollabSource } from '../hooks/useCollabSource';
 import { MODE_LABELS } from '../lib/collab/kanban';
+import { canVerifyOpportunities } from '../lib/collab/opportunityForm';
 import { formatExactDateTime, pluralize } from '../lib/format';
 import type { LinkedPlayground, OpportunityDetail } from '../types/collab';
 
 /**
  * Opportunity detail (Week 4, Day 2): eligibility, dates, the official source link, bookmarking, the teams
  * already formed, and "Start Project Playground", which creates a team workspace linked to this contest.
+ * Moderators and admins also get "Verify listing" for student submissions that are still Unverified.
  */
 export function OpportunityDetailPage() {
   const { id } = useParams();
   const opportunityId = Number(id);
   const navigate = useNavigate();
   const { source } = useCollabSource();
+  const { user } = useAuth();
+  const canVerify = canVerifyOpportunities(user?.roles);
+  const [verifying, setVerifying] = useState(false);
   const [detail, setDetail] = useState<OpportunityDetail | null>(null);
   const [teams, setTeams] = useState<LinkedPlayground[]>([]);
   const [notFound, setNotFound] = useState(false);
@@ -66,6 +72,20 @@ export function OpportunityDetailPage() {
     } catch (err) {
       toast.error(errorMessage(err, 'Could not start a playground'));
       setStarting(false);
+    }
+  };
+
+  const verifyListing = async () => {
+    if (!detail) return;
+    setVerifying(true);
+    try {
+      const verified = await source.verifyOpportunity(detail.id);
+      setDetail((current) => (current ? { ...current, ...verified, bookmarked: current.bookmarked } : verified));
+      toast.success(`Verified ${verified.title}`, { description: 'Students now see it with a Verified badge.' });
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not verify this listing'));
+    } finally {
+      setVerifying(false);
     }
   };
 
@@ -125,6 +145,15 @@ export function OpportunityDetailPage() {
           <p className="mt-1 text-sm text-slate-300">{detail.eligibility ?? 'Open to all KUET students'}</p>
         </div>
 
+        {detail.submittedBy && (
+          <p className="mt-4 text-xs text-slate-500">
+            Submitted by <span className="text-slate-300">{detail.submittedBy.displayName}</span>
+            {detail.status === 'VERIFIED' && detail.verifiedAt && (
+              <> · verified <span className="tabular-nums">{formatExactDateTime(detail.verifiedAt)}</span></>
+            )}
+          </p>
+        )}
+
         <div className="mt-6 flex flex-wrap gap-2">
           <a
             href={detail.sourceUrl}
@@ -145,6 +174,17 @@ export function OpportunityDetailPage() {
             {starting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Rocket className="h-4 w-4" aria-hidden="true" />}
             Start Project Playground
           </button>
+          {canVerify && detail.status === 'UNVERIFIED' && (
+            <button
+              type="button"
+              onClick={() => void verifyListing()}
+              disabled={verifying}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-4 py-2 text-sm font-medium text-sky-200 transition-transform duration-100 ease-out hover:bg-sky-500/20 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {verifying ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ShieldCheck className="h-4 w-4" aria-hidden="true" />}
+              Verify listing
+            </button>
+          )}
         </div>
       </section>
 

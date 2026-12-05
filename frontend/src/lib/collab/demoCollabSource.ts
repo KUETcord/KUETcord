@@ -12,6 +12,7 @@ import type {
 } from '../../types/collab';
 import { TASK_STATUSES } from '../../types/collab';
 import type { CollabSource } from './collabSource';
+import { canVerifyOpportunities, validateOpportunity } from './opportunityForm';
 
 /** Same message the Spring GlobalExceptionHandler sends with a 409. */
 export const CONFLICT_MESSAGE = 'Resource was modified by another concurrent action. Please reload.';
@@ -66,7 +67,7 @@ function summaryOf(detail: OpportunityDetail, bookmarked: boolean, now: number):
  * server (roles, archived freeze, mandatory expectedVersion with 409 on mismatch, end-of-column moves) so the
  * UI is exercised exactly as it will be against Spring.
  */
-export function createDemoCollabSource(viewer: UserRef): DemoCollabSource {
+export function createDemoCollabSource(viewer: UserRef, roles: readonly string[] = []): DemoCollabSource {
   const db = store();
 
   const bookmarksOf = (userId: number) => {
@@ -176,6 +177,58 @@ export function createDemoCollabSource(viewer: UserRef): DemoCollabSource {
 
     async getOpportunity(id) {
       const opp = requireOpportunity(id);
+      return clone({
+        ...opp,
+        expired: new Date(opp.registrationDeadline).getTime() <= Date.now(),
+        bookmarked: bookmarksOf(viewer.id).has(id),
+      });
+    },
+
+    async submitOpportunity(payload) {
+      // Same checks as the Bean Validation on CreateOpportunityRequest, answered as a 400 like Spring.
+      const problem = validateOpportunity(payload, Date.now());
+      if (problem) throw new ApiError(400, problem);
+      const now = new Date().toISOString();
+      const teamSizeMin = payload.teamSizeMin ?? 1;
+      const created: OpportunityDetail = {
+        id: nextId(db.opportunities.map((opp) => opp.id)),
+        title: payload.title.trim(),
+        category: payload.category,
+        organizer: payload.organizer.trim(),
+        mode: payload.mode ?? 'ONLINE',
+        status: 'UNVERIFIED',
+        registrationDeadline: payload.registrationDeadline,
+        startDate: payload.startDate,
+        endDate: payload.endDate,
+        teamSizeMin,
+        teamSizeMax: payload.teamSizeMax ?? Math.max(4, teamSizeMin),
+        createdAt: now,
+        updatedAt: now,
+        expired: false,
+        bookmarked: false,
+        sourceUrl: payload.sourceUrl.trim(),
+        eligibility: payload.eligibility?.trim() || null,
+        description: payload.description?.trim() || null,
+        submittedBy: { id: viewer.id, displayName: viewer.displayName },
+        verifiedBy: null,
+        verifiedAt: null,
+        bookmarkCount: 0,
+      };
+      db.opportunities.push(created);
+      return clone(created);
+    },
+
+    async verifyOpportunity(id) {
+      if (!canVerifyOpportunities(roles)) throw new ApiError(403, 'Only moderators and admins can verify listings');
+      const opp = requireOpportunity(id);
+      // Idempotent like OpportunityService.verify: the first verifier and timestamp are kept.
+      if (opp.status !== 'VERIFIED') {
+        const now = new Date().toISOString();
+        opp.status = 'VERIFIED';
+        opp.verifiedBy = viewer.id;
+        opp.verifiedAt = now;
+        opp.updatedAt = now;
+      }
       return clone({
         ...opp,
         expired: new Date(opp.registrationDeadline).getTime() <= Date.now(),
