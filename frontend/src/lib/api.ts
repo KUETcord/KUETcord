@@ -46,13 +46,42 @@ export class ApiError extends Error {
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api/v1';
 
-let inMemoryToken: string | null = null;
+const TOKEN_STORAGE_KEY = 'kuetcord_access_token';
+
+function readStoredToken(): string | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const stored = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+    return stored && stored.trim().length > 0 ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredToken(token: string | null): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (token) {
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors in restricted contexts (e.g., private mode or tests).
+  }
+}
+
+let inMemoryToken: string | null = readStoredToken();
 
 export function setAccessToken(token: string | null) {
   inMemoryToken = token;
+  writeStoredToken(token);
 }
 
 export function getAccessToken(): string | null {
+  if (inMemoryToken === null) {
+    inMemoryToken = readStoredToken();
+  }
   return inMemoryToken;
 }
 
@@ -61,8 +90,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   if (!headers.has('Content-Type') && init.body) {
     headers.set('Content-Type', 'application/json');
   }
-  if (inMemoryToken && !headers.has('Authorization')) {
-    headers.set('Authorization', `Bearer ${inMemoryToken}`);
+  const token = getAccessToken();
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
   }
 
   const response = await fetch(`${API_BASE}${path}`, {
