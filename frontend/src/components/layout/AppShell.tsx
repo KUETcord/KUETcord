@@ -26,6 +26,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { isDemoModeEnabled } from '../../lib/demoMode';
 import { NotificationBell } from '../notifications/NotificationBell';
+import { KuetcordLogo } from '../brand/KuetcordLogo';
 import { cn, getInitials } from '../../lib/format';
 
 interface NavItem {
@@ -102,9 +103,7 @@ export function AppShell() {
       >
         <div className="flex h-16 items-center justify-between border-b border-slate-800 px-5">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-600 font-bold text-white shadow-lg shadow-emerald-900/40">
-              KC
-            </div>
+            <KuetcordLogo className="h-9 w-9 rounded-lg shadow-lg shadow-emerald-900/40" />
             <div className="min-w-0">
               <h1 className="truncate text-base font-bold tracking-tight text-white">KUETcord</h1>
               <p className="truncate text-[11px] text-slate-400">Digital Campus</p>
