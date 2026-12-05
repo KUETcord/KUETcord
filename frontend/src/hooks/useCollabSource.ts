@@ -19,14 +19,16 @@ export function useCollabSource(): CollabSourceHandle {
   const { user, isDemoMode } = useAuth();
   const viewerId = user?.id ?? null;
   const displayName = user?.displayName ?? 'Guest';
+  // Joined so the memo only re-scopes the store when the role set actually changes.
+  const roleKey = (user?.roles ?? []).join(',');
 
   return useMemo(() => {
     if (isDemoMode && viewerId !== null) {
-      const demo = createDemoCollabSource({ id: viewerId, displayName });
+      const demo = createDemoCollabSource({ id: viewerId, displayName }, roleKey ? roleKey.split(',') : []);
       return { source: demo, demo, viewerId };
     }
     return { source: liveCollabSource, demo: null, viewerId };
-  }, [isDemoMode, viewerId, displayName]);
+  }, [isDemoMode, viewerId, displayName, roleKey]);
 }
 
 export function errorMessage(err: unknown, fallback: string): string {

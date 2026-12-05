@@ -309,7 +309,7 @@ Endpoint: `/ws` (SockJS) or `/ws/websocket` (native WebSocket). Origins follow `
 - `GET /api/v1/opportunities/{id}` — Detail with eligibility, official source link, submitter, `bookmarked`, `bookmarkCount`
 - `POST /api/v1/opportunities/{id}/bookmark` — Bookmark opportunity (idempotent)
 - `DELETE /api/v1/opportunities/{id}/bookmark` — Remove bookmark (idempotent)
-- `POST /api/v1/opportunities/{id}/verify` — Verify listing (`ROLE_MODERATOR` / `ROLE_ADMIN`)
+- `POST /api/v1/opportunities/{id}/verify` — Verify listing (`ROLE_MODERATOR` / `ROLE_ADMIN`); UI: **Verify listing** button on `/opportunities/:id`, shown to moderators and admins while the listing is `UNVERIFIED`
 - `POST /api/v1/opportunities/{id}/playgrounds` — Form a team for the contest. Body `{}` creates a PUBLIC "`<title>` Team" playground (caller becomes `LEAD`); `{"newPlayground": {...}}` creates one with those details; `{"playgroundId": n}` links an existing playground (`LEAD` only). `201` when newly linked, `200` if it already was
 - `GET /api/v1/opportunities/{id}/playgrounds` — Teams formed for the contest that the caller can see (`PUBLIC`, or `PRIVATE` ones they belong to)
 
