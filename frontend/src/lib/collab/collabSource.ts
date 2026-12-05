@@ -33,6 +33,8 @@ export interface CollabSource {
   getOpportunity(id: number): Promise<OpportunityDetail>;
   /** Any signed-in student; the listing is stored UNVERIFIED until a moderator verifies it. */
   submitOpportunity(payload: CreateOpportunityPayload): Promise<OpportunityDetail>;
+  /** ROLE_MODERATOR / ROLE_ADMIN only (403 otherwise). Idempotent: an already verified listing is returned as is. */
+  verifyOpportunity(id: number): Promise<OpportunityDetail>;
   setBookmark(id: number, bookmarked: boolean): Promise<BookmarkStatus>;
   startPlayground(opportunityId: number): Promise<OpportunityPlaygroundLink>;
   listTeams(opportunityId: number): Promise<LinkedPlayground[]>;
@@ -88,6 +90,7 @@ export const liveCollabSource: CollabSource = {
   },
   getOpportunity: (id) => request<OpportunityDetail>(`/opportunities/${id}`),
   submitOpportunity: (payload) => request<OpportunityDetail>('/opportunities', { method: 'POST', ...json(payload) }),
+  verifyOpportunity: (id) => request<OpportunityDetail>(`/opportunities/${id}/verify`, { method: 'POST' }),
   setBookmark: (id, bookmarked) =>
     request<BookmarkStatus>(`/opportunities/${id}/bookmark`, { method: bookmarked ? 'POST' : 'DELETE' }),
   startPlayground: (opportunityId) =>

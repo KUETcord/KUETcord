@@ -99,3 +99,8 @@ export function validateOpportunity(payload: CreateOpportunityPayload | null, no
   if ((payload.description?.length ?? 0) > 5000) return 'Description must be at most 5000 characters';
   return null;
 }
+
+/** Same rule as @PreAuthorize("hasAnyRole('MODERATOR', 'ADMIN')") on POST /opportunities/{id}/verify. */
+export function canVerifyOpportunities(roles: readonly string[] | null | undefined): boolean {
+  return Boolean(roles?.some((role) => role === 'ROLE_MODERATOR' || role === 'ROLE_ADMIN'));
+}

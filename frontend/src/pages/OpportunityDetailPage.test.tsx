@@ -39,4 +39,28 @@ describe('Opportunity detail & team formation (Week 4, Day 2)', () => {
     renderApp('/opportunities/999');
     expect(await screen.findByText(/does not exist or was removed/i)).toBeInTheDocument();
   });
+
+  it('a moderator or admin can verify an Unverified listing; a CR or student cannot see the button', async () => {
+    renderApp('/opportunities/104');
+    expect(await screen.findByRole('heading', { name: /Undergraduate Research Grant/ })).toBeInTheDocument();
+    expect(screen.getByText('Unverified')).toBeInTheDocument();
+    // The default preview user is a CR.
+    expect(screen.queryByRole('button', { name: /Verify listing/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Admin' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Verify listing/i }));
+
+    expect(await screen.findByText('Verified')).toBeInTheDocument();
+    expect(screen.queryByText('Unverified')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Verify listing/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/verified/, { selector: 'p' })).toBeInTheDocument();
+  });
+
+  it('does not offer verification on a listing that is already verified', async () => {
+    renderApp('/opportunities/101');
+    fireEvent.click(await screen.findByRole('button', { name: 'Admin' }));
+    expect(await screen.findByRole('heading', { name: 'ICPC Asia Dhaka Regional 2026' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Verify listing/i })).not.toBeInTheDocument();
+  });
 });
+
