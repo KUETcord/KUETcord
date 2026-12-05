@@ -279,10 +279,12 @@ export function AppShell() {
 
           <div className="flex items-center gap-3 shrink-0">
             {user && <NotificationBell />}
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
-              <span>{isDemoMode ? 'Interactive Preview' : 'API Connected'}</span>
-            </span>
+            {isDemoMode && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
+                <span>Interactive Preview</span>
+              </span>
+            )}
           </div>
         </header>
 

@@ -460,7 +460,7 @@ export function AuthPage() {
                   maxLength={100}
                   value={regPassword}
                   onChange={(e) => setRegPassword(e.target.value)}
-                  placeholder="Strong passphrase (BCrypt work factor 12)"
+                  placeholder="Create a strong password (min 8 characters)"
                   className="w-full rounded-lg border border-slate-700 bg-slate-950 py-2.5 pl-3 pr-10 text-sm text-slate-100 placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"
                   required
                 />
