@@ -66,4 +66,35 @@ describe('Demo collaboration store (mirrors the Spring rules)', () => {
     expect(twice.bookmarkCount).toBe(before + 1);
     expect((await source.setBookmark(101, false)).bookmarkCount).toBe(before);
   });
+
+  it('stores a submitted opportunity as UNVERIFIED with the submitter and server defaults', async () => {
+    const source = createDemoCollabSource(LEAD);
+    const day = 24 * 60 * 60 * 1000;
+    const iso = (days: number) => new Date(Date.now() + days * day).toISOString();
+    const created = await source.submitOpportunity({
+      title: 'BUET CSE Fest Hackathon',
+      category: 'HACKATHON',
+      organizer: 'BUET CSE',
+      sourceUrl: 'https://csefest.buet.ac.bd',
+      registrationDeadline: iso(3),
+      startDate: iso(5),
+      endDate: iso(6),
+    });
+    expect(created.status).toBe('UNVERIFIED');
+    expect(created.mode).toBe('ONLINE');
+    expect([created.teamSizeMin, created.teamSizeMax]).toEqual([1, 4]);
+    expect(created.submittedBy).toEqual(LEAD);
+    expect((await source.browseOpportunities({ strategy: 'recent' })).items[0].id).toBe(created.id);
+
+    await expectApiError(source.submitOpportunity({
+      title: 'Already closed',
+      category: 'RESEARCH',
+      organizer: 'Somebody',
+      sourceUrl: 'https://example.org',
+      registrationDeadline: iso(-1),
+      startDate: iso(1),
+      endDate: iso(2),
+    }), 400);
+  });
 });
+
