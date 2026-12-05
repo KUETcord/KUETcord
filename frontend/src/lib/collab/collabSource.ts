@@ -1,6 +1,7 @@
 import { request } from '../api';
 import type {
   BookmarkStatus,
+  CreateOpportunityPayload,
   CreatePlaygroundPayload,
   CreateTaskPayload,
   Decision,
@@ -30,6 +31,8 @@ import type {
 export interface CollabSource {
   browseOpportunities(query: OpportunityQuery): Promise<OpportunityPage>;
   getOpportunity(id: number): Promise<OpportunityDetail>;
+  /** Any signed-in student; the listing is stored UNVERIFIED until a moderator verifies it. */
+  submitOpportunity(payload: CreateOpportunityPayload): Promise<OpportunityDetail>;
   setBookmark(id: number, bookmarked: boolean): Promise<BookmarkStatus>;
   startPlayground(opportunityId: number): Promise<OpportunityPlaygroundLink>;
   listTeams(opportunityId: number): Promise<LinkedPlayground[]>;
@@ -84,6 +87,7 @@ export const liveCollabSource: CollabSource = {
     return request<OpportunityPage>(`/opportunities?${qs.toString()}`);
   },
   getOpportunity: (id) => request<OpportunityDetail>(`/opportunities/${id}`),
+  submitOpportunity: (payload) => request<OpportunityDetail>('/opportunities', { method: 'POST', ...json(payload) }),
   setBookmark: (id, bookmarked) =>
     request<BookmarkStatus>(`/opportunities/${id}/bookmark`, { method: bookmarked ? 'POST' : 'DELETE' }),
   startPlayground: (opportunityId) =>

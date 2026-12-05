@@ -12,6 +12,7 @@ import type {
 } from '../../types/collab';
 import { TASK_STATUSES } from '../../types/collab';
 import type { CollabSource } from './collabSource';
+import { validateOpportunity } from './opportunityForm';
 
 /** Same message the Spring GlobalExceptionHandler sends with a 409. */
 export const CONFLICT_MESSAGE = 'Resource was modified by another concurrent action. Please reload.';
@@ -181,6 +182,40 @@ export function createDemoCollabSource(viewer: UserRef): DemoCollabSource {
         expired: new Date(opp.registrationDeadline).getTime() <= Date.now(),
         bookmarked: bookmarksOf(viewer.id).has(id),
       });
+    },
+
+    async submitOpportunity(payload) {
+      // Same checks as the Bean Validation on CreateOpportunityRequest, answered as a 400 like Spring.
+      const problem = validateOpportunity(payload, Date.now());
+      if (problem) throw new ApiError(400, problem);
+      const now = new Date().toISOString();
+      const teamSizeMin = payload.teamSizeMin ?? 1;
+      const created: OpportunityDetail = {
+        id: nextId(db.opportunities.map((opp) => opp.id)),
+        title: payload.title.trim(),
+        category: payload.category,
+        organizer: payload.organizer.trim(),
+        mode: payload.mode ?? 'ONLINE',
+        status: 'UNVERIFIED',
+        registrationDeadline: payload.registrationDeadline,
+        startDate: payload.startDate,
+        endDate: payload.endDate,
+        teamSizeMin,
+        teamSizeMax: payload.teamSizeMax ?? Math.max(4, teamSizeMin),
+        createdAt: now,
+        updatedAt: now,
+        expired: false,
+        bookmarked: false,
+        sourceUrl: payload.sourceUrl.trim(),
+        eligibility: payload.eligibility?.trim() || null,
+        description: payload.description?.trim() || null,
+        submittedBy: { id: viewer.id, displayName: viewer.displayName },
+        verifiedBy: null,
+        verifiedAt: null,
+        bookmarkCount: 0,
+      };
+      db.opportunities.push(created);
+      return clone(created);
     },
 
     async setBookmark(id, bookmarked) {

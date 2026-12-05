@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Loader2, Search, Trophy, Users } from 'lucide-react';
+import { Loader2, Plus, Search, Trophy, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { BookmarkButton } from '../components/opportunities/BookmarkButton';
 import { CategoryPill, DeadlinePill, VerifiedPill } from '../components/opportunities/OpportunityBadges';
+import { SubmitOpportunityDialog } from '../components/opportunities/SubmitOpportunityDialog';
 import { errorMessage, useCollabSource } from '../hooks/useCollabSource';
 import { CATEGORY_LABELS, MODE_LABELS } from '../lib/collab/kanban';
 import { cn, pluralize } from '../lib/format';
 import {
   OPPORTUNITY_CATEGORIES,
+  type CreateOpportunityPayload,
   type OpportunityCategory,
   type OpportunitySummary,
   type RankingStrategy,
@@ -31,7 +33,8 @@ function useDebounced<T>(value: T, delayMs: number): T {
 
 /**
  * Contest & Challenge Board (Week 4, Day 1): ranked opportunity cards with deadline badges, category
- * chips, search, a ranking-strategy toggle and optimistic bookmarks.
+ * chips, search, a ranking-strategy toggle and optimistic bookmarks. "Submit opportunity" lists a new contest
+ * (POST /api/v1/opportunities), shown as Unverified until a moderator verifies it.
  */
 export function OpportunitiesPage() {
   const { source } = useCollabSource();
@@ -42,6 +45,7 @@ export function OpportunitiesPage() {
   const query = useDebounced(search, 250);
   const [items, setItems] = useState<OpportunitySummary[] | null>(null);
   const [loading, setLoading] = useState(true);
+  const [submitOpen, setSubmitOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -76,6 +80,23 @@ export function OpportunitiesPage() {
     }
   };
 
+  const submitOpportunity = async (payload: CreateOpportunityPayload): Promise<boolean> => {
+    try {
+      const created = await source.submitOpportunity(payload);
+      toast.success(`Submitted ${created.title}`, { description: 'It is listed as Unverified until a moderator checks it.' });
+      // Show the new listing: clear filters that could hide it and sort newest first.
+      setCategory(null);
+      setSearch('');
+      setBookmarkedOnly(false);
+      if (strategy === 'recent') await load();
+      else setStrategy('recent');
+      return true;
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not submit the opportunity'));
+      return false;
+    }
+  };
+
   return (
     <div className="space-y-5">
       <section className="flex flex-wrap items-end justify-between gap-4">
@@ -85,23 +106,35 @@ export function OpportunitiesPage() {
             Hackathons, programming contests, robotics, research calls and case competitions. Separate from the CT Hub.
           </p>
         </div>
-        <div role="group" aria-label="Ranking strategy" className="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-1">
-          {STRATEGIES.map((option) => (
-            <button
-              key={option.key}
-              type="button"
-              aria-pressed={strategy === option.key}
-              onClick={() => setStrategy(option.key)}
-              className={cn(
-                'rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 ease-out',
-                strategy === option.key ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:bg-slate-800',
-              )}
-            >
-              {option.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSubmitOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-medium text-white transition-transform duration-100 ease-out hover:bg-emerald-500 active:scale-[0.97]"
+          >
+            <Plus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Submit opportunity
+          </button>
+          <div role="group" aria-label="Ranking strategy" className="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-1">
+            {STRATEGIES.map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                aria-pressed={strategy === option.key}
+                onClick={() => setStrategy(option.key)}
+                className={cn(
+                  'rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 ease-out',
+                  strategy === option.key ? 'bg-emerald-600 text-white' : 'text-slate-300 hover:bg-slate-800',
+                )}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
+
+      <SubmitOpportunityDialog open={submitOpen} onOpenChange={setSubmitOpen} onSubmit={submitOpportunity} />
 
       <section className="space-y-3">
         <label className="relative block">

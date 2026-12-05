@@ -69,6 +69,22 @@ export interface OpportunityQuery {
   strategy?: RankingStrategy;
 }
 
+/** Body of POST /api/v1/opportunities (mirrors CreateOpportunityRequest). New listings start UNVERIFIED. */
+export interface CreateOpportunityPayload {
+  title: string;
+  category: OpportunityCategory;
+  organizer: string;
+  sourceUrl: string;
+  registrationDeadline: string;
+  startDate: string;
+  endDate: string;
+  mode?: OpportunityMode;
+  eligibility?: string;
+  teamSizeMin?: number;
+  teamSizeMax?: number;
+  description?: string;
+}
+
 export interface BookmarkStatus {
   opportunityId: number;
   bookmarked: boolean;
