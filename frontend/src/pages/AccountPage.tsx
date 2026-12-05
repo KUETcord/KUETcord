@@ -392,7 +392,7 @@ export function AccountPage() {
             <div>
               <h3 className="text-base font-semibold text-white">Change Password</h3>
               <p className="text-xs text-slate-400">
-                Hashed at rest with BCrypt (work factor 12). Minimum 8 characters.
+                Minimum 8 characters.
               </p>
             </div>
           </div>

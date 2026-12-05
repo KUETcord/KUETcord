@@ -5,9 +5,7 @@ import {
   Calendar,
   GraduationCap,
   MessageSquare,
-  ShieldCheck,
 } from 'lucide-react';
-import { toast } from 'sonner';
 
 export function OverviewPage() {
   return (
@@ -27,13 +25,6 @@ export function OverviewPage() {
             <span>Open CT Hub</span>
             <ArrowRight className="h-4 w-4 shrink-0" />
           </Link>
-          <button
-            type="button"
-            onClick={() => toast.success('KUETcord platform initialized successfully!')}
-            className="rounded-xl border border-slate-700 bg-slate-900 px-4 py-2.5 text-sm font-medium text-slate-200 transition-colors duration-150 ease-out hover:bg-slate-800"
-          >
-            System Check
-          </button>
         </div>
       </div>
 
@@ -98,23 +89,6 @@ export function OverviewPage() {
             Exam-focused peer study circles, Pomodoro sessions, and structured revision checklists.
           </p>
         </Link>
-      </div>
-
-      {/* Institutional Security Banner */}
-      <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-emerald-900/40 bg-emerald-950/20 p-6 sm:flex-row">
-        <div className="flex items-center gap-3">
-          <ShieldCheck className="h-8 w-8 text-emerald-400 shrink-0" />
-          <div className="min-w-0">
-            <h4 className="text-sm font-semibold text-emerald-200">Institutional Identity Protection</h4>
-            <p className="text-xs text-slate-400">
-              Strictly restricted to verified{' '}
-              <span className="font-mono text-emerald-400">@stud.kuet.ac.bd</span> institutional domains.
-            </p>
-          </div>
-        </div>
-        <div className="font-mono text-xs text-slate-400 tabular-nums shrink-0">
-          Phase 4 • CSE 3220
-        </div>
       </div>
     </div>
   );
