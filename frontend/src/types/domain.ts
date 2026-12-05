@@ -89,6 +89,7 @@ export interface CtEventSummary {
   status: CtStatus;
   submittedById: number;
   submittedByName: string;
+  submittedByAvatarUrl?: string | null;
   assignedTeacherId: number | null;
   assignedTeacherName: string | null;
   coTeacherId?: number | null;

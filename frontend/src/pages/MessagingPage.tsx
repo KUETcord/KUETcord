@@ -206,6 +206,7 @@ export function MessagingPage() {
               title: detail.title,
               displayTitle: detail.displayTitle ?? target.displayName,
               peerUserId: target.id,
+              peerAvatarUrl: target.avatarUrl ?? null,
               memberCount: detail.members?.length ?? 2,
               unreadCount: 0,
               updatedAt: detail.updatedAt ?? new Date().toISOString(),
@@ -225,6 +226,7 @@ export function MessagingPage() {
           title: null,
           displayTitle: target.displayName,
           peerUserId: target.id,
+          peerAvatarUrl: target.avatarUrl ?? null,
           memberCount: 2,
           unreadCount: 0,
           updatedAt: new Date().toISOString(),
@@ -342,7 +344,7 @@ export function MessagingPage() {
               conversation={selected}
               client={client}
               status={live ? status : 'DEMO'}
-              me={{ id: user.id, displayName: user.displayName, username: user.username }}
+              me={{ id: user.id, displayName: user.displayName, username: user.username, avatarUrl: user.avatarUrl }}
               demoMembers={fixture?.members[selected.id]}
               demoMessages={fixture?.messages[selected.id]}
               peerStatus={selected.peerUserId != null ? presence[selected.peerUserId] : undefined}

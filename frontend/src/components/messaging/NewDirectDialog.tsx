@@ -3,7 +3,8 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { Loader2, MessageSquarePlus, Search, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { ApiError } from '../../lib/api';
-import { cn, getInitials } from '../../lib/format';
+import { cn } from '../../lib/format';
+import { UserAvatar } from '../common/UserAvatar';
 import type { UserSearchResult } from '../../types/notifications';
 
 const SEARCH_DEBOUNCE_MS = 250;
@@ -150,9 +151,11 @@ export function NewDirectDialog({ open, onOpenChange, currentUserId, searchUsers
                             isOpening ? 'bg-emerald-500/10' : 'hover:bg-slate-800/70',
                           )}
                         >
-                          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 text-[11px] font-semibold text-slate-300 shrink-0">
-                            {getInitials(user.displayName)}
-                          </span>
+                          <UserAvatar
+                            name={user.displayName}
+                            avatarUrl={user.avatarUrl}
+                            className="h-8 w-8 bg-slate-800 text-[11px] text-slate-300"
+                          />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm text-slate-100" title={user.displayName}>
                               {user.displayName}

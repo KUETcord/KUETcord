@@ -12,6 +12,7 @@ interface Props {
   messages: ChatMessage[];
   currentUserId: number | null;
   currentUsername?: string | null;
+  currentUserAvatarUrl?: string | null;
   allowedMentionUsernames?: ReadonlySet<string>;
   prependedCount: number;
   hasMore: boolean;
@@ -32,6 +33,7 @@ export function VirtualizedChatFeed({
   messages,
   currentUserId,
   currentUsername,
+  currentUserAvatarUrl,
   allowedMentionUsernames,
   prependedCount,
   hasMore,
@@ -53,11 +55,12 @@ export function VirtualizedChatFeed({
           grouped={grouped}
           onRetry={onRetry}
           currentUsername={currentUsername}
+          currentUserAvatarUrl={currentUserAvatarUrl}
           allowedMentionUsernames={allowedMentionUsernames}
         />
       );
     },
-    [messages, currentUserId, currentUsername, allowedMentionUsernames, prependedCount, onRetry],
+    [messages, currentUserId, currentUsername, currentUserAvatarUrl, allowedMentionUsernames, prependedCount, onRetry],
   );
 
   if (messages.length === 0) {

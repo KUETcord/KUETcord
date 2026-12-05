@@ -2,6 +2,7 @@ import { BellOff, Hash, MessageCircle, Users } from 'lucide-react';
 import { cn, formatSmartTimestamp, pluralize } from '../../lib/format';
 import type { ConversationSummary, PresenceStatus } from '../../types/messaging';
 import { PresenceDot, UnreadBadge } from './StatusPills';
+import { UserAvatar } from '../common/UserAvatar';
 
 interface Props {
   conversations: ConversationSummary[];
@@ -44,7 +45,15 @@ export function ConversationList({ conversations, selectedId, presence, onSelect
               )}
             >
               <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-800 text-slate-300">
-                <Icon className="h-4 w-4" aria-hidden="true" />
+                {conversation.type === 'DIRECT' ? (
+                  <UserAvatar
+                    name={title}
+                    avatarUrl={conversation.peerAvatarUrl}
+                    className="h-9 w-9 bg-slate-800 text-xs text-slate-300"
+                  />
+                ) : (
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                )}
                 {peerStatus && <PresenceDot status={peerStatus} className="absolute -bottom-0.5 -right-0.5" />}
               </span>
               <span className="min-w-0 flex-1">
