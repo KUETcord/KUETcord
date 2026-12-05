@@ -96,5 +96,19 @@ describe('Demo collaboration store (mirrors the Spring rules)', () => {
       endDate: iso(2),
     }), 400);
   });
+
+  it('only moderators and admins verify a listing, and verifying twice keeps the first verifier', async () => {
+    await expectApiError(createDemoCollabSource(LEAD, ['ROLE_STUDENT', 'ROLE_CR']).verifyOpportunity(104), 403);
+
+    const admin = createDemoCollabSource({ id: 1, displayName: 'KUETcord Platform Admin' }, ['ROLE_ADMIN', 'ROLE_MODERATOR']);
+    const verified = await admin.verifyOpportunity(104);
+    expect(verified.status).toBe('VERIFIED');
+    expect(verified.verifiedBy).toBe(1);
+
+    const moderator = createDemoCollabSource({ id: 22, displayName: 'Nusrat Jahan' }, ['ROLE_MODERATOR']);
+    const again = await moderator.verifyOpportunity(104);
+    expect([again.verifiedBy, again.verifiedAt]).toEqual([1, verified.verifiedAt]);
+    await expectApiError(admin.verifyOpportunity(999), 404);
+  });
 });
 

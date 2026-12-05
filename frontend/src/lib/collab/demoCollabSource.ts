@@ -12,7 +12,7 @@ import type {
 } from '../../types/collab';
 import { TASK_STATUSES } from '../../types/collab';
 import type { CollabSource } from './collabSource';
-import { validateOpportunity } from './opportunityForm';
+import { canVerifyOpportunities, validateOpportunity } from './opportunityForm';
 
 /** Same message the Spring GlobalExceptionHandler sends with a 409. */
 export const CONFLICT_MESSAGE = 'Resource was modified by another concurrent action. Please reload.';
@@ -67,7 +67,7 @@ function summaryOf(detail: OpportunityDetail, bookmarked: boolean, now: number):
  * server (roles, archived freeze, mandatory expectedVersion with 409 on mismatch, end-of-column moves) so the
  * UI is exercised exactly as it will be against Spring.
  */
-export function createDemoCollabSource(viewer: UserRef): DemoCollabSource {
+export function createDemoCollabSource(viewer: UserRef, roles: readonly string[] = []): DemoCollabSource {
   const db = store();
 
   const bookmarksOf = (userId: number) => {
@@ -216,6 +216,24 @@ export function createDemoCollabSource(viewer: UserRef): DemoCollabSource {
       };
       db.opportunities.push(created);
       return clone(created);
+    },
+
+    async verifyOpportunity(id) {
+      if (!canVerifyOpportunities(roles)) throw new ApiError(403, 'Only moderators and admins can verify listings');
+      const opp = requireOpportunity(id);
+      // Idempotent like OpportunityService.verify: the first verifier and timestamp are kept.
+      if (opp.status !== 'VERIFIED') {
+        const now = new Date().toISOString();
+        opp.status = 'VERIFIED';
+        opp.verifiedBy = viewer.id;
+        opp.verifiedAt = now;
+        opp.updatedAt = now;
+      }
+      return clone({
+        ...opp,
+        expired: new Date(opp.registrationDeadline).getTime() <= Date.now(),
+        bookmarked: bookmarksOf(viewer.id).has(id),
+      });
     },
 
     async setBookmark(id, bookmarked) {
