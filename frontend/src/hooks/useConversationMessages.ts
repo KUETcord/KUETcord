@@ -13,7 +13,7 @@ interface Options {
   client: RealtimeClient | null;
   /** Demo-mode seed messages; must be referentially stable. */
   demoMessages?: ChatMessageDto[];
-  me: { id: number; displayName: string } | null;
+  me: { id: number; displayName: string; avatarUrl?: string | null } | null;
 }
 
 export interface ConversationMessages {
@@ -45,7 +45,7 @@ export function useConversationMessages({ conversationId, client, demoMessages, 
           dispatch({
             type: 'SERVER_MESSAGES',
             messages: [{
-              id, conversationId, senderId: me?.id ?? 0, senderName: me?.displayName ?? null, content,
+              id, conversationId, senderId: me?.id ?? 0, senderName: me?.displayName ?? null, senderAvatarUrl: me?.avatarUrl ?? null, content,
               idempotencyKey: key, createdAt: new Date().toISOString(), editedAt: null, deleted: false,
             }],
           });
@@ -138,7 +138,7 @@ export function useConversationMessages({ conversationId, client, demoMessages, 
       dispatch({
         type: 'OPTIMISTIC_ADDED',
         message: {
-          clientKey: key, id: null, conversationId, senderId: me.id, senderName: me.displayName, content,
+          clientKey: key, id: null, conversationId, senderId: me.id, senderName: me.displayName, senderAvatarUrl: me.avatarUrl ?? null, content,
           createdAt: new Date().toISOString(), deleted: false, delivery: 'SENDING', idempotencyKey: key,
         },
       });

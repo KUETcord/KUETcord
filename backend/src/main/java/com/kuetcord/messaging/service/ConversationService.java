@@ -84,8 +84,9 @@ public class ConversationService {
                     Long peerId = c.getType() == ConversationType.DIRECT ? peerOf(members, userId) : null;
                     User peer = peerId != null ? peers.get(peerId) : null;
                     String displayTitle = peer != null ? peer.getDisplayName() : c.getTitle();
+                    String peerAvatarUrl = peer != null ? peer.getAvatarUrl() : null;
                     return new ConversationSummaryDto(c.getId(), c.getType(), c.getTitle(), displayTitle,
-                            peerId, members.size(), unread.getOrDefault(c.getId(), 0L), c.getUpdatedAt());
+                            peerId, peerAvatarUrl, members.size(), unread.getOrDefault(c.getId(), 0L), c.getUpdatedAt());
                 })
                 .toList();
     }
@@ -230,6 +231,7 @@ public class ConversationService {
                     return new ConversationMemberDto(m.getUserId(),
                             user != null ? user.getDisplayName() : null,
                             user != null ? user.getUsername() : null,
+                            user != null ? user.getAvatarUrl() : null,
                             m.getGroupRole(), m.getJoinedAt());
                 })
                 .toList();

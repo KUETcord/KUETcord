@@ -19,6 +19,7 @@ export interface ChatMessage {
   conversationId: number;
   senderId: number;
   senderName: string | null;
+  senderAvatarUrl?: string | null;
   content: string | null;
   createdAt: string;
   deleted: boolean;
@@ -53,6 +54,7 @@ export function fromServer(dto: ChatMessageDto): ChatMessage {
     conversationId: dto.conversationId,
     senderId: dto.senderId,
     senderName: dto.senderName,
+    senderAvatarUrl: dto.senderAvatarUrl ?? null,
     content: dto.content,
     createdAt: dto.createdAt,
     deleted: dto.deleted,

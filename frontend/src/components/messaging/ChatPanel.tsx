@@ -22,7 +22,7 @@ interface Props {
   conversation: ConversationSummary;
   client: RealtimeClient | null;
   status: ConnectionStatus | 'DEMO';
-  me: { id: number; displayName: string; username?: string };
+  me: { id: number; displayName: string; username?: string; avatarUrl?: string | null };
   demoMembers?: ConversationMember[];
   demoMessages?: ChatMessageDto[];
   peerStatus?: PresenceStatus;
@@ -184,6 +184,7 @@ export function ChatPanel({
             messages={state.messages}
             currentUserId={me.id}
             currentUsername={me.username}
+            currentUserAvatarUrl={me.avatarUrl}
             allowedMentionUsernames={allowedMentionUsernames}
             prependedCount={state.prependedCount}
             hasMore={state.hasMore}
