@@ -6,8 +6,10 @@ import { RealtimeProvider } from '../context/RealtimeContext';
 import { ChatPanel } from '../components/messaging/ChatPanel';
 import { MessageComposer } from '../components/messaging/MessageComposer';
 import { ChatMessageItem } from '../components/messaging/ChatMessageItem';
+import { CtEventCard } from '../components/cthub/CtEventCard';
 import { UserProfilePage } from './UserProfilePage';
 import type { ChatMessage } from '../lib/chat/messageStore';
+import type { CtEventSummary } from '../types/domain';
 import type { ConversationMember, ConversationSummary } from '../types/messaging';
 import type { UserSearchResult } from '../types/notifications';
 
@@ -281,5 +283,107 @@ describe('Chat @mentions and User Profiles', () => {
     fireEvent.click(messageBtn);
 
     expect(await screen.findByText('Chat Destination')).toBeInTheDocument();
+  });
+
+  it('renders sender profile image in ChatMessageItem when senderAvatarUrl is set and falls back to initials when null', () => {
+    const withAvatar: ChatMessage = {
+      id: 71,
+      clientKey: 'msg-71',
+      conversationId: 1,
+      senderId: 102,
+      senderName: 'Sadia Islam',
+      senderAvatarUrl: 'https://cdn.example.com/avatars/sadia.png',
+      content: 'Avatar check!',
+      idempotencyKey: 'k-71',
+      createdAt: '2026-11-24T10:15:00Z',
+      deleted: false,
+      delivery: 'SENT',
+    };
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <ChatMessageItem message={withAvatar} isOwn={false} grouped={false} onRetry={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    const img = screen.getByRole('img', { name: 'Sadia Islam' });
+    expect(img).toHaveAttribute('src', 'https://cdn.example.com/avatars/sadia.png');
+
+    rerender(
+      <MemoryRouter>
+        <ChatMessageItem
+          message={{ ...withAvatar, id: 72, clientKey: 'msg-72', senderAvatarUrl: null }}
+          isOwn={false}
+          grouped={false}
+          onRetry={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByRole('img', { name: 'Sadia Islam' })).not.toBeInTheDocument();
+    expect(screen.getByText('SI')).toBeInTheDocument();
+  });
+
+  it('renders proposer profile image in CtEventCard when submittedByAvatarUrl is set and falls back to initials when null', () => {
+    const baseEvent: CtEventSummary = {
+      id: 301,
+      courseOfferingId: 10,
+      courseCode: 'CSE 3201',
+      courseTitle: 'Software Engineering',
+      assessmentType: 'CT',
+      title: 'CT 2 — Design Patterns',
+      scheduledAt: '2026-12-10T04:00:00Z',
+      durationMinutes: 30,
+      coveredTopics: 'Observer, Strategy',
+      status: 'VERIFIED',
+      submittedById: 102,
+      submittedByName: 'Sadia Islam',
+      submittedByAvatarUrl: 'https://cdn.example.com/avatars/sadia-ct.png',
+      assignedTeacherId: 50,
+      assignedTeacherName: 'Dr. Rahman',
+      verifiedById: 50,
+      verifiedByName: 'Dr. Rahman',
+      version: 1,
+      createdAt: '2026-11-24T10:00:00Z',
+      updatedAt: '2026-11-24T10:00:00Z',
+    };
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <CtEventCard
+          event={baseEvent}
+          currentUserId={1}
+          currentUserRole="STUDENT"
+          canApprove={false}
+          canRescheduleOrCancel={false}
+          verifyingId={null}
+          onVerify={vi.fn()}
+          onOpenReschedule={vi.fn()}
+          onOpenCancel={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const img = screen.getByRole('img', { name: 'Sadia Islam' });
+    expect(img).toHaveAttribute('src', 'https://cdn.example.com/avatars/sadia-ct.png');
+
+    rerender(
+      <MemoryRouter>
+        <CtEventCard
+          event={{ ...baseEvent, submittedByAvatarUrl: null }}
+          currentUserId={1}
+          currentUserRole="STUDENT"
+          canApprove={false}
+          canRescheduleOrCancel={false}
+          verifyingId={null}
+          onVerify={vi.fn()}
+          onOpenReschedule={vi.fn()}
+          onOpenCancel={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByRole('img', { name: 'Sadia Islam' })).not.toBeInTheDocument();
+    expect(screen.getByText('SI')).toBeInTheDocument();
   });
 });

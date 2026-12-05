@@ -25,6 +25,7 @@ export interface ConversationSummary {
   title: string | null;
   displayTitle: string | null;
   peerUserId: number | null;
+  peerAvatarUrl?: string | null;
   memberCount: number;
   unreadCount: number;
   updatedAt: string;
@@ -34,6 +35,7 @@ export interface ConversationMember {
   userId: number;
   displayName: string | null;
   username: string | null;
+  avatarUrl?: string | null;
   groupRole: GroupRole;
   joinedAt: string;
 }
@@ -57,6 +59,7 @@ export interface ChatMessageDto {
   conversationId: number;
   senderId: number;
   senderName: string | null;
+  senderAvatarUrl?: string | null;
   content: string | null;
   idempotencyKey: string | null;
   createdAt: string;

@@ -12,10 +12,25 @@ public record ChatMessageDto(
         Long conversationId,
         Long senderId,
         String senderName,
+        String senderAvatarUrl,
         String content,
         String idempotencyKey,
         Instant createdAt,
         Instant editedAt,
         boolean deleted
 ) {
+    /** Backward-compatible 9-arg constructor without {@code senderAvatarUrl}. */
+    public ChatMessageDto(
+            Long id,
+            Long conversationId,
+            Long senderId,
+            String senderName,
+            String content,
+            String idempotencyKey,
+            Instant createdAt,
+            Instant editedAt,
+            boolean deleted
+    ) {
+        this(id, conversationId, senderId, senderName, null, content, idempotencyKey, createdAt, editedAt, deleted);
+    }
 }

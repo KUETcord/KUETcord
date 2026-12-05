@@ -3,7 +3,8 @@ import { Link, useInRouterContext } from 'react-router-dom';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Crown, Loader2, Shield, X } from 'lucide-react';
 import { ApiError } from '../../lib/api';
-import { cn, getInitials, pluralize } from '../../lib/format';
+import { cn, pluralize } from '../../lib/format';
+import { UserAvatar } from '../common/UserAvatar';
 import type { ConversationMember, GroupRole } from '../../types/messaging';
 import { MAX_TITLE_LENGTH } from './CreateGroupDialog';
 
@@ -113,9 +114,11 @@ export function GroupInfoDialog({ open, onOpenChange, title, members, myRole, cu
                   const name = member.displayName ?? member.username ?? 'Unknown user';
                   const rowContent = (
                     <>
-                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-800 text-[11px] font-semibold text-slate-300 shrink-0">
-                        {getInitials(name)}
-                      </span>
+                      <UserAvatar
+                        name={name}
+                        avatarUrl={member.avatarUrl}
+                        className="h-8 w-8 bg-slate-800 text-[11px] text-slate-300"
+                      />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm text-slate-100" title={name}>
                           {name}

@@ -14,9 +14,23 @@ public record ConversationSummaryDto(
         String title,
         String displayTitle,
         Long peerUserId,
+        String peerAvatarUrl,
         long memberCount,
         /* Messages from others newer than the caller's read marker (muting never hides this). */
         long unreadCount,
         Instant updatedAt
 ) {
+    /** Backward-compatible 8-arg constructor without {@code peerAvatarUrl}. */
+    public ConversationSummaryDto(
+            Long id,
+            ConversationType type,
+            String title,
+            String displayTitle,
+            Long peerUserId,
+            long memberCount,
+            long unreadCount,
+            Instant updatedAt
+    ) {
+        this(id, type, title, displayTitle, peerUserId, null, memberCount, unreadCount, updatedAt);
+    }
 }
