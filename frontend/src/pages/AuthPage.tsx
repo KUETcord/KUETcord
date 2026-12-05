@@ -17,6 +17,7 @@ import { ApiError } from '../lib/api';
 import { isDemoModeEnabled } from '../lib/demoMode';
 import { cn } from '../lib/format';
 import { KUET_DEPARTMENTS, YEAR_TERM_OPTIONS } from '../lib/yearTerm';
+import { KuetcordLogo } from '../components/brand/KuetcordLogo';
 
 type AuthTab = 'login' | 'register' | 'verify';
 
@@ -158,9 +159,7 @@ export function AuthPage() {
   return (
     <div className="mx-auto max-w-lg py-6">
       <div className="mb-6 text-center">
-        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-          <ShieldCheck className="h-6 w-6" aria-hidden="true" />
-        </div>
+        <KuetcordLogo className="mx-auto mb-3 h-14 w-14 rounded-2xl shadow-lg shadow-emerald-900/40" />
         <h2 className="text-2xl font-bold tracking-tight text-white">KUETcord Campus Portal</h2>
         <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
           Unified sign-in for KUET{' '}
