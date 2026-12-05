@@ -1,6 +1,6 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import { ApiError, authApi, setAccessToken, type UpdateProfilePayload } from '../lib/api';
+import { ApiError, authApi, getAccessToken, setAccessToken, type UpdateProfilePayload } from '../lib/api';
 import { isDemoModeEnabled } from '../lib/demoMode';
 import {
   DEMO_ADMIN_USER,
@@ -40,14 +40,87 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+const USER_STORAGE_KEY = 'kuetcord_auth_user';
+
+function readStoredUser(): UserSummary | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(USER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as UserSummary | null;
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.id !== 'number') {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredUser(user: UserSummary | null): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (user) {
+      window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+    } else {
+      window.localStorage.removeItem(USER_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors in restricted contexts (e.g., private mode or tests).
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  // Dev and tests open in the interactive preview as a sample CR; production starts signed out.
-  const [user, setUser] = useState<UserSummary | null>(() => (isDemoModeEnabled() ? DEMO_CR_USER : null));
-  const [isDemoMode, setIsDemoMode] = useState<boolean>(() => isDemoModeEnabled());
+  // Restore persisted live session synchronously to prevent a flash of logged-out UI on refresh;
+  // otherwise dev and tests open in the interactive preview as a sample CR while production starts signed out.
+  const [user, setUser] = useState<UserSummary | null>(() => {
+    if (getAccessToken()) {
+      const stored = readStoredUser();
+      if (stored) return stored;
+    }
+    return isDemoModeEnabled() ? DEMO_CR_USER : null;
+  });
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(() => {
+    if (getAccessToken() && readStoredUser()) {
+      return false;
+    }
+    return isDemoModeEnabled();
+  });
+
+  // Silently validate & refresh the persisted JWT session on mount.
+  useEffect(() => {
+    const token = getAccessToken();
+    if (!token) return;
+
+    let cancelled = false;
+    authApi
+      .me()
+      .then((fresh) => {
+        if (cancelled || getAccessToken() !== token) return;
+        writeStoredUser(fresh);
+        setUser(fresh);
+        setIsDemoMode(false);
+      })
+      .catch((err) => {
+        if (cancelled || getAccessToken() !== token) return;
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          setAccessToken(null);
+          writeStoredUser(null);
+          setUser(null);
+          setIsDemoMode(false);
+        }
+        // Keep the restored session intact on network/5xx errors so transient backend blips do not log the user out.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const login = useCallback(async (email: string, password: string) => {
     const response = await authApi.login({ email, password });
     setAccessToken(response.accessToken);
+    writeStoredUser(response.user);
     setUser(response.user);
     setIsDemoMode(false);
     toast.success(`Signed in as ${response.user.displayName}`);
@@ -113,6 +186,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const updated = await authApi.updateMe(payload);
+      writeStoredUser(updated);
       setUser(updated);
       toast.success('Account profile updated');
       return updated;
@@ -138,6 +212,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const enterDemoMode = useCallback((role: DemoPreviewRole) => {
     if (!isDemoModeEnabled()) return;
     setAccessToken(null);
+    writeStoredUser(null);
     setIsDemoMode(true);
     const nextUser =
       role === 'ADMIN'
@@ -153,6 +228,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(() => {
     setAccessToken(null);
+    writeStoredUser(null);
     setUser(null);
     setIsDemoMode(false);
     toast('Signed out of KUETcord');
